@@ -1,0 +1,197 @@
+# NarrativeLake versioned transformations — dbt-style.
+#
+# Each model is a named, versioned SELECT over upstream tables, declared
+# here instead of buried in code. The runner (nlake/lakehouse/transforms.py)
+# resolves {{ source('...') }} (bronze tables) and {{ ref('...') }} (other
+# models) references, topologically sorts them, executes against DuckDB,
+# and materializes results as lakehouse tables (overwrite semantics).
+#
+# Layers:
+#   silver — cleaned, deduped, typed, feature-flagged
+#   gold   — analytics marts ready for trends/RAG
+
+sources:
+  - raw_postings
+  - raw_news
+  - raw_labour
+
+models:
+  # ------------------------------------------------------------- silver
+  - name: postings
+    layer: silver
+    description: Deduplicated, typed job postings with role families and AI-exposure flags
+    sql: |
+      with dedup as (
+        select *,
+               row_number() over (partition by posting_id order by landed_at desc) as rn
+        from {{ source('raw_postings') }}
+      )
+      select
+        posting_id,
+        nullif(trim(title), '')                                            as title,
+        coalesce(nullif(trim(company), ''), 'unknown')                     as company,
+        coalesce(nullif(trim(location), ''), 'unknown')                    as location,
+        coalesce(nullif(trim(category), ''), 'uncategorised')              as category,
+        coalesce(nullif(trim(description), ''), '')                        as description,
+        salary_min,
+        salary_max,
+        coalesce(nullif(trim(salary_currency), ''), 'GBP')                 as salary_currency,
+        coalesce(nullif(trim(contract_type), ''), 'unknown')               as contract_type,
+        try_cast(left(posted_at, 10) as date)                              as posted_date,
+        date_trunc('week', try_cast(left(posted_at, 10) as date))          as posted_week,
+        url,
+        source,
+        batch_id,
+        landed_at,
+        case
+          when regexp_matches(lower(title || ' ' || description),
+                '(machine learning|ml engineer|data scientist|research scientist|deep learning|nlp engineer|artificial intelligence|\bai\b)')
+            then 'ai_ml'
+          when regexp_matches(lower(title),
+                '(data engineer|data analyst|analytics|business intelligence|data architect|bi developer)')
+            then 'data'
+          when regexp_matches(lower(title),
+                '(software|developer|engineer|devops|sre|frontend|backend|full.?stack|platform)')
+            then 'engineering'
+          when regexp_matches(lower(title), '(product manager|designer|\bux\b|\bui\b)')
+            then 'product_design'
+          when regexp_matches(lower(title),
+                '(operations|logistics|supply chain|warehouse|driver|delivery|fulfilment)')
+            then 'operations'
+          when regexp_matches(lower(title),
+                '(customer service|support agent|call centre|retail|sales assistant|cashier)')
+            then 'customer_service'
+          when regexp_matches(lower(title), '(accountant|financial|audit|payroll|bookkeep)')
+            then 'finance'
+          when regexp_matches(lower(title), '(nurse|clinical|care assistant|doctor|medical|dental)')
+            then 'healthcare'
+          when regexp_matches(lower(title), '(admin|secretary|\bhr\b|human resources|recruiter|receptionist)')
+            then 'admin_hr'
+          when regexp_matches(lower(title), '(marketing|seo|content|social media|brand)')
+            then 'marketing'
+          else 'other'
+        end                                                                as role_family,
+        regexp_matches(lower(description),
+          '(machine learning|generative ai|genai|\bllm\b|\bgpt\b|chatgpt|copilot|neural|deep learning|\bai tools\b|artificial intelligence)')
+                                                                           as ai_mentioned,
+        regexp_matches(lower(description),
+          '(automat(e|ed|ion)|replac(e|ed) by (ai|software)|headcount reduction|efficiency savings|workforce reduction)')
+                                                                           as automation_mentioned,
+        tags
+      from dedup
+      where rn = 1
+        and title is not null
+        and length(description) >= 40
+        and try_cast(left(posted_at, 10) as date) is not null
+
+  - name: news
+    layer: silver
+    description: Deduplicated news articles with HTML stripped
+    sql: |
+      with dedup as (
+        select *,
+               row_number() over (partition by article_id order by landed_at desc) as rn
+        from {{ source('raw_news') }}
+      )
+      select
+        article_id,
+        nullif(trim(title), '')                                            as title,
+        trim(regexp_replace(coalesce(body, ''), '<[^>]+>', ' ', 'g'))      as body,
+        try_cast(left(published_at, 10) as date)                           as published_date,
+        date_trunc('week', try_cast(left(published_at, 10) as date))       as published_week,
+        url,
+        feed,
+        source,
+        batch_id,
+        landed_at,
+        regexp_matches(lower(coalesce(title, '') || ' ' || coalesce(body, '')),
+          '(artificial intelligence|\bai\b|machine learning|automation|job cuts|redundanc|layoffs?|replac(e|ed) by (ai|robots|software))')
+                                                                           as ai_jobs_related
+      from dedup
+      where rn = 1
+        and title is not null
+        and length(coalesce(body, '')) >= 60
+
+  - name: labour
+    layer: silver
+    description: Latest observation per labour-market series/period
+    sql: |
+      with dedup as (
+        select *,
+               row_number() over (partition by series_id, period, measure order by landed_at desc) as rn
+        from {{ source('raw_labour') }}
+      )
+      select series_id, period, measure, value, unit, source, batch_id, landed_at
+      from dedup
+      where rn = 1 and value is not null
+
+  # --------------------------------------------------------------- gold
+  - name: demand_weekly
+    layer: gold
+    description: Weekly headline demand, AI-adoption and automation shares
+    sql: |
+      select
+        cast(posted_week as date)                                          as week,
+        count(*)                                                           as n_postings,
+        count(distinct company)                                            as n_companies,
+        round(avg((salary_min + salary_max) / 2.0) filter (where salary_min is not null and salary_max is not null), 0) as avg_salary_mid,
+        round(100.0 * sum(case when ai_mentioned then 1 else 0 end) / count(*), 2)        as ai_mention_pct,
+        round(100.0 * sum(case when automation_mentioned then 1 else 0 end) / count(*), 2) as automation_mention_pct,
+        round(100.0 * sum(case when contract_type = 'contract' then 1 else 0 end) / count(*), 2) as contract_pct
+      from {{ ref('postings') }}
+      group by 1
+      order by 1
+
+  - name: role_demand_weekly
+    layer: gold
+    description: Weekly postings by role family (who is hiring, where demand moves)
+    sql: |
+      select
+        cast(posted_week as date) as week,
+        role_family,
+        count(*)                  as n_postings,
+        round(100.0 * sum(case when ai_mentioned then 1 else 0 end) / count(*), 2) as ai_mention_pct
+      from {{ ref('postings') }}
+      group by 1, 2
+      order by 1, 2
+
+  - name: skill_demand_weekly
+    layer: gold
+    description: Weekly postings per extracted skill (feeds trend detection)
+    sql: |
+      select
+        cast(p.posted_week as date) as week,
+        s.skill,
+        s.skill_group,
+        count(*)                    as n_postings
+      from {{ ref('postings') }} p
+      join {{ ref('posting_skills') }} s using (posting_id)
+      group by 1, 2, 3
+      order by 1, 2
+
+  - name: topic_heat_weekly
+    layer: gold
+    description: Weekly topic heat from the topic model (what narratives rise/fall)
+    sql: |
+      select
+        cast(p.posted_week as date) as week,
+        t.topic_id,
+        t.topic_label,
+        sum(t.weight)               as heat,
+        count(*)                    as n_postings
+      from {{ ref('postings') }} p
+      join {{ ref('posting_topics') }} t using (posting_id)
+      group by 1, 2, 3
+      order by 1, 2
+
+  - name: news_ai_weekly
+    layer: gold
+    description: Weekly AI-and-jobs news volume
+    sql: |
+      select
+        cast(published_week as date)                        as week,
+        count(*)                                            as n_articles,
+        sum(case when ai_jobs_related then 1 else 0 end)    as n_ai_jobs_articles
+      from {{ ref('news') }}
+      group by 1
+      order by 1

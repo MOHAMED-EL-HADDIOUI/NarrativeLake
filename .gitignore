@@ -1,0 +1,31 @@
+# Byte-compiled / caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Virtual envs
+.venv/
+venv/
+
+# Data artifacts (regenerable via the pipeline)
+data/
+*.duckdb
+*.duckdb.wal
+
+# Secrets — NEVER commit real credentials.
+# .env.example is tracked; .claude/settings.json holds a live API auth token.
+.env
+.claude/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Build outputs
+dist/
+build/
+*.egg-info/

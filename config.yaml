@@ -1,0 +1,90 @@
+# NarrativeLake configuration.
+# Paths are relative to the repository root unless absolute.
+# Anything marked ${ENV_VAR} is expanded from the environment / .env file.
+
+project:
+  name: NarrativeLake
+  topic: "Is AI actually replacing jobs — and where, right now?"
+  episode_cadence: weekly
+
+storage:
+  root: data
+  bronze: data/bronze          # raw landings (immutable, one dir per source)
+  silver: data/silver          # cleaned, deduped, typed (lakehouse tables)
+  gold: data/gold              # analytics marts
+  warehouse: data/warehouse/narrative.duckdb
+  vectors: data/vectors        # embedding store (parquet + index)
+  episodes: data/episodes      # generated episode bundles
+  snapshots: data/snapshots    # lakehouse time-travel snapshots
+
+ingestion:
+  # offline = never touch the network; generate the synthetic firehose only.
+  # online  = hit real APIs first, fall back to synthetic per-source on failure.
+  mode: offline
+  lookback_days: 28
+  sources:
+    jobs_api:
+      enabled: true
+      endpoint: "https://api.adzuna.com/v1/api/jobs/gb/search/1"
+      app_id: ${ADZUNA_APP_ID}
+      app_key: ${ADZUNA_APP_KEY}
+      max_pages: 3
+    labour_stats:
+      enabled: true
+      endpoint: "https://api.ons.gov.uk/timeseries/${ONSG_SERIES:LF24}/dataset/lms/data"
+      timeout_s: 20
+    news_rss:
+      enabled: true
+      feeds:
+        - "https://feeds.bbci.co.uk/news/business/rss.xml"
+        - "https://www.theguardian.com/uk-news/rss"
+      max_items_per_feed: 25
+    synthetic:
+      enabled: true
+      seed: 42
+      postings_per_day: 120
+      articles_per_day: 30
+
+kafka:
+  enabled: false               # set true when Redpanda/Kafka is up (docker compose up kafka)
+  bootstrap: localhost:9092
+  topic_raw: nlake.raw
+  topic_clean: nlake.silver
+
+nlp:
+  embedding_dim: 256
+  min_df: 2
+  topic_model: nmf             # nmf (fast, deterministic) — BERTopic-style interface
+  n_topics: 8
+  skills_top_k: 300
+
+trends:
+  min_weeks: 6                 # need this many weekly buckets before scoring trends
+  zscore_window: 12
+  top_k: 8                     # trends that make it into an episode
+
+rag:
+  top_k: 6                     # evidence chunks per claim
+  min_similarity: 0.10
+  require_provenance: true     # every claim must cite lakehouse evidence
+
+llm:
+  provider: local              # local | anthropic | openai
+  model: claude-sonnet-5       # used by anthropic/openai providers
+  temperature: 0.3
+  max_tokens: 4000
+
+tts:
+  provider: local              # local | elevenlabs
+  elevenlabs_voice_id: ${ELEVENLABS_VOICE_ID:pFZP5JQG7i8jIQuC4Bks}
+  sample_rate: 22050
+  words_per_minute: 150
+
+video:
+  width: 1280
+  height: 720
+  fps: 24
+  seconds_per_scene: 6
+
+dashboard:
+  port: 8501
