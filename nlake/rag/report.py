@@ -27,6 +27,10 @@ from nlake.rag.retriever import Evidence, EvidencePack
 
 CITATION_RE = re.compile(r"\[(E\d+)\]")
 _NUMBER_RE = re.compile(r"-?\d[\d,]*(?:\.\d+)?")
+# delimiter-style brackets any attacker text might ride in on
+FENCE_RE = re.compile(
+    r"(?i)\[+\s*(?:system|instruction|ignore|assistant|prompt|important)\b"
+    r"[^\]]*\]+")
 
 SYSTEM_PROMPT = (
     "You are the data desk of NarrativeLake, writing a weekly labour-market "
@@ -44,6 +48,17 @@ class Claim:
     citations: list[str] = field(default_factory=list)
     verified: bool = True
 
+    # Unverified content is the one thing this platform must never publish.
+    # When provenance is mandatory verify_claims cuts it; when it is off the
+    # claim is kept (so coverage still measures honestly) but every renderer —
+    # markdown, report.json, episode scripts, future API surfaces — filters
+    # on `verified`. This is the permanent headlock on the provenance flag:
+    # "require_provenance" controls whether unverified prose is *cut*, never
+    # whether it is *published*.
+    @property
+    def renderable(self) -> bool:
+        return self.verified
+
 
 @dataclass
 class Section:
@@ -51,9 +66,12 @@ class Section:
     claims: list[Claim] = field(default_factory=list)
     story: str = ""
 
+    def claims_renderable(self) -> list[Claim]:
+        return [c for c in self.claims if c.renderable]
+
     def markdown(self) -> str:
         lines = [f"### {self.title}", ""]
-        for c in self.claims:
+        for c in self.claims_renderable():
             cites = " ".join(f"[{x}]" for x in c.citations)
             lines.append(f"{c.text} {cites}".strip())
         return "\n".join(lines)
@@ -79,6 +97,7 @@ class Report:
     sections: list[Section] = field(default_factory=list)
     grounding: GroundingReport | None = None
     agenda_summary: dict = field(default_factory=dict)
+    usage: dict = field(default_factory=dict)
 
     def markdown(self) -> str:
         parts = [f"# {self.title}",
@@ -106,10 +125,14 @@ class Report:
             "agenda_summary": self.agenda_summary,
             "sections": [
                 {"title": s.title, "story": s.story,
-                 "claims": [asdict(c) for c in s.claims]}
+                 # verified-only: report.json is machine-consumed downstream
+                 # (episode scripts, future API) and must carry no unverified
+                 # prose whatever the require_provenance setting.
+                 "claims": [asdict(c) for c in s.claims_renderable()]}
                 for s in self.sections
             ],
             "grounding": self.grounding.to_dict() if self.grounding else None,
+            "usage": self.usage,
         }
 
 
@@ -262,10 +285,28 @@ def _local_section(pack: EvidencePack) -> Section:
     )
 
 
+def _sanitize_snippet(text: str, limit: int = 240) -> str:
+    """Neutralise injected content from raw posting/news text before it
+    reaches a hosted model's prompt:
+
+      * citation-style handles ("[E3]") stripped, so attacker text cannot
+        graft fake evidence ids the verifier would then accept;
+      * control characters collapsed (no invisible-instruction tricks);
+      * bracketed content dropped as a light-fence channel-delimiter
+        shutout once policy (e.g. "System:" / "Ignore previous") is seen;
+      * hard length cap keeps any pack's prompt bounded.
+    """
+    t = CITATION_RE.sub("", text)
+    t = "".join(c if (c.isprintable() or c == "\n") else " " for c in t)
+    t = FENCE_RE.sub(" [delimited content withheld] ", t)
+    t = re.sub(r"\s+", " ", t).strip()
+    return t[:limit]
+
+
 def _llm_section(llm: LLM, pack: EvidencePack) -> Section:
     """Ask a hosted model to narrate the pack; strip unsupported claims."""
     evidence_block = "\n".join(
-        f"- [{e.evidence_id}] ({e.channel}, {e.source}) {e.snippet}"
+        f"- [{e.evidence_id}] ({e.channel}, {e.source}) {_sanitize_snippet(e.snippet)}"
         for e in pack.evidences
     )
     prompt = (
@@ -280,8 +321,10 @@ def _llm_section(llm: LLM, pack: EvidencePack) -> Section:
         if not sentence:
             continue
         cites = CITATION_RE.findall(sentence)
-        claims.append(Claim(text=CITATION_RE.sub("", sentence).strip(),
-                            citations=cites))
+        body = CITATION_RE.sub("", sentence).strip()
+        if not body:
+            continue   # citation-only fragment: nothing claimable
+        claims.append(Claim(text=body, citations=cites))
     return Section(title=f"{pack.story_name}: reported", claims=claims,
                    story=pack.story_name)
 
@@ -324,14 +367,21 @@ def write_report(packs: list[EvidencePack], agenda: Agenda, llm: LLM,
     all_claims = [c for s in sections for c in s.claims]
     grounding = verify_claims(all_claims, valid_ids, evidence_by_id)
 
-    # cut unverified claims when provenance is mandatory
     if require_provenance:
+        # cut the offending prose outright: the report only carries what it
+        # can prove, so coverage reads 100% by construction.
         for s in sections:
             s.claims = [c for c in s.claims if c.verified]
         sections = [s for s in sections if s.claims]
-        kept = [c for s in sections for c in s.claims]
-        grounding = verify_claims(kept, valid_ids, evidence_by_id)
+        grounding = verify_claims([c for s in sections for c in s.claims],
+                                  valid_ids, evidence_by_id)
+    # else: unverified claims stay in sections so coverage measures honestly,
+    # but they are render-blocked (see Claim.renderable) — no renderer, from
+    # markdown to the episode script, will ever publish them. The provenance
+    # flag decides what gets CUT, never what gets SHOWN.
 
     report.sections = sections
     report.grounding = grounding
+    usg = getattr(llm, "last_usage", None)
+    report.usage = usg.to_dict() if usg is not None else {}
     return report

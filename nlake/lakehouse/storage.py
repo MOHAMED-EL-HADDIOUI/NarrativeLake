@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import time
 import uuid
 from dataclasses import dataclass, field
@@ -34,6 +35,7 @@ import pyarrow.parquet as pq
 SNAPSHOT_LOG = "_log.json"
 CURRENT = "_current.json"
 SCHEMA_FILE = "_schema.arrow"
+LOCK_FILE = "_commit.lock"
 
 log = logging.getLogger(__name__)
 
@@ -161,6 +163,11 @@ class LakeTable:
     def _persist(self, snapshot: Snapshot) -> None:
         with self.log_path.open("a", encoding="utf-8") as fh:
             fh.write(json.dumps(snapshot.to_dict()) + "\n")
+            fh.flush()
+            try:
+                os.fsync(fh.fileno())      # the log line is durable before the
+            except OSError:                # pointer claims it (crash-safe order)
+                pass
         meta = {"snapshot_id": snapshot.snapshot_id, "version": snapshot.version}
         cur = self.dir / CURRENT
         tmp = cur.with_suffix(".json.tmp")
@@ -172,6 +179,82 @@ class LakeTable:
             writer.close()
             with (self.dir / SCHEMA_FILE).open("wb") as fh:
                 fh.write(sink.getvalue().to_pybytes())
+
+    # ------------------------------------------------------------------
+    # commit lock — two writers may never interleave between the refresh
+    # and the log/pointer writes. Claim is creation-exclusive (O_EXCL): on
+    # the local filesystems this platform targets (ext4/xfs/APFS/NTFS —
+    # never network or OneDrive-synced roots, where O_EXCL semantics
+    # degrade) two processes cannot create the same file, so whoever
+    # creates it owns the commit; a loser raises ConcurrencyError and its
+    # orphan log line is later deduped by `_read_log`, so nothing is lost.
+    # Two pipeline processes must still not share one lakehouse root at
+    # the same moment — DuckDB's own database lock would already refuse
+    # the second one; this lock closes the window the file-based commit
+    # left open.
+    # ------------------------------------------------------------------
+    LOCK_TTL = 30.0
+
+    @staticmethod
+    def _writer_id() -> str:
+        return f"{os.getpid()}:{uuid.uuid4().hex[:8]}"
+
+    def _try_claim(self, owner: str) -> bool:
+        lock = self.dir / LOCK_FILE
+        try:
+            fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        except FileExistsError:
+            return False
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(f"{owner},{time.time()}")
+        return True
+
+    def _lock_age(self) -> float:
+        """Age of the current claim in seconds; >TTL means the claimant died."""
+        try:
+            raw = (self.dir / LOCK_FILE).read_text(encoding="utf-8",
+                                                   errors="replace")
+            return max(0.0, time.time() - float(raw.rsplit(",", 1)[-1]))
+        except (ValueError, OSError):
+            return self.LOCK_TTL + 1
+
+    def _acquire_lock(self) -> str:
+        owner = self._writer_id()
+        if self._try_claim(owner):
+            return owner
+        if self._lock_age() > self.LOCK_TTL:
+            # stale: the claimant died mid-commit; sweep and retry once
+            (self.dir / LOCK_FILE).unlink(missing_ok=True)
+            if self._try_claim(owner):
+                return owner
+        raise ConcurrencyError(
+            f"table {self.name!r}: another writer holds the commit lock "
+            f"({self.dir / LOCK_FILE}); retry the write")
+
+    def _hold_lock(self, owner: str) -> bool:
+        """Confirm we still own the claim, then stamp ",ok" so the pointer
+        flip in _persist is provably inside our critical section."""
+        lock = self.dir / LOCK_FILE
+        try:
+            raw = lock.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            return False
+        if not raw.startswith(owner + ","):
+            return False
+        if raw.endswith(",ok"):
+            return True
+        try:
+            fd = os.open(lock, os.O_WRONLY | os.O_TRUNC)
+        except OSError:
+            return False
+        try:
+            os.write(fd, f"{owner},{time.time()},ok".encode())
+            os.fsync(fd)
+        except OSError:
+            return False
+        finally:
+            os.close(fd)
+        return True
 
     # ------------------------------------------------------------------
     # schema handling
@@ -214,27 +297,38 @@ class LakeTable:
         if df.empty:
             raise ValueError(f"table {self.name!r}: refusing to append an empty batch")
         coerced = self._coerce(df)
-        self._refresh()
-        version = (self._snapshots[-1].version + 1) if self._snapshots else 1
-        fname = f"part-{version:05d}-{uuid.uuid4().hex[:8]}.parquet"
-        fpath = self.dir / "data" / fname
-        tmp = fpath.with_suffix(".parquet.tmp")
-        pq.write_table(pa.Table.from_pandas(coerced, preserve_index=False), tmp)
-        tmp.replace(fpath)  # atomic on POSIX and Windows
-        files = (self._snapshots[-1].files if self._snapshots else []) + [fname]
-        snap = Snapshot(
-            snapshot_id=uuid.uuid4().hex[:12],
-            version=version,
-            created_at=time.time(),
-            files=files,
-            row_count=(self._snapshots[-1].row_count if self._snapshots else 0)
-            + len(coerced),
-            message=message,
-        )
-        self._snapshots.append(snap)
-        self._persist(snap)
-        self._verify_committed(snap)
-        return snap
+        owner = self._acquire_lock()
+        try:
+            self._refresh()
+            version = (self._snapshots[-1].version + 1) if self._snapshots else 1
+            fname = f"part-{version:05d}-{uuid.uuid4().hex[:8]}.parquet"
+            fpath = self.dir / "data" / fname
+            tmp = fpath.with_suffix(".parquet.tmp")
+            pq.write_table(pa.Table.from_pandas(coerced, preserve_index=False), tmp)
+            tmp.replace(fpath)  # atomic on POSIX and Windows
+            files = (self._snapshots[-1].files if self._snapshots else []) + [fname]
+            snap = Snapshot(
+                snapshot_id=uuid.uuid4().hex[:12],
+                version=version,
+                created_at=time.time(),
+                files=files,
+                row_count=(self._snapshots[-1].row_count if self._snapshots else 0)
+                + len(coerced),
+                message=message,
+            )
+            self._snapshots.append(snap)
+            self._persist(snap)
+            # stamp the pointer flip with our own id, under the lock we still
+            # hold — closes the race where a second writer could flip the
+            # pointer after our write. If we lost the claim mid-commit, fail
+            # now instead of last (the orphan log line is deduped on read).
+            if not self._hold_lock(owner):
+                raise ConcurrencyError(
+                    f"table {self.name!r}: commit lock lost mid-commit; "
+                    "retry the write")
+            return snap
+        finally:
+            (self.dir / LOCK_FILE).unlink(missing_ok=True)
 
     def overwrite(self, df: pd.DataFrame, message: str = "") -> Snapshot:
         """Replace table contents (used for derived/gold tables)."""
@@ -243,39 +337,37 @@ class LakeTable:
                 f"table {self.name!r}: refusing to overwrite with empty data"
             )
         coerced = self._coerce(df)
-        self._refresh()
-        version = (self._snapshots[-1].version + 1) if self._snapshots else 1
-        fname = f"part-{version:05d}-{uuid.uuid4().hex[:8]}.parquet"
-        fpath = self.dir / "data" / fname
-        tmp = fpath.with_suffix(".parquet.tmp")
-        pq.write_table(pa.Table.from_pandas(coerced, preserve_index=False), tmp)
-        tmp.replace(fpath)  # atomic on POSIX and Windows
-        snap = Snapshot(
-            snapshot_id=uuid.uuid4().hex[:12],
-            version=version,
-            created_at=time.time(),
-            files=[fname],
-            row_count=len(coerced),
-            message=message,
-        )
-        self._snapshots.append(snap)
-        self._persist(snap)
-        self._verify_committed(snap)
-        # prune data files no snapshot references any more (time-travel safe)
-        live = set().union(*(s.files for s in self._snapshots))
-        for p in (self.dir / "data").glob("*.parquet"):
-            if p.name not in live:
-                p.unlink(missing_ok=True)
-        return snap
-
-    def _verify_committed(self, snap: Snapshot) -> None:
-        """Fail loudly if a concurrent writer took over the table between our
-        refresh and our persist; the caller can retry against the new state."""
-        active = self._current_snapshot_id()
-        if active is not None and active != snap.snapshot_id:
-            raise ConcurrencyError(
-                f"table {self.name!r}: concurrent commit detected — snapshot "
-                f"{snap.snapshot_id} was superseded by {active!r}; retry the write")
+        owner = self._acquire_lock()
+        try:
+            self._refresh()
+            version = (self._snapshots[-1].version + 1) if self._snapshots else 1
+            fname = f"part-{version:05d}-{uuid.uuid4().hex[:8]}.parquet"
+            fpath = self.dir / "data" / fname
+            tmp = fpath.with_suffix(".parquet.tmp")
+            pq.write_table(pa.Table.from_pandas(coerced, preserve_index=False), tmp)
+            tmp.replace(fpath)  # atomic on POSIX and Windows
+            snap = Snapshot(
+                snapshot_id=uuid.uuid4().hex[:12],
+                version=version,
+                created_at=time.time(),
+                files=[fname],
+                row_count=len(coerced),
+                message=message,
+            )
+            self._snapshots.append(snap)
+            self._persist(snap)
+            if not self._hold_lock(owner):
+                raise ConcurrencyError(
+                    f"table {self.name!r}: commit lock lost mid-commit; "
+                    "retry the write")
+            # prune data files no snapshot references any more (time-travel safe)
+            live = set().union(*(s.files for s in self._snapshots))
+            for p in (self.dir / "data").glob("*.parquet"):
+                if p.name not in live:
+                    p.unlink(missing_ok=True)
+            return snap
+        finally:
+            (self.dir / LOCK_FILE).unlink(missing_ok=True)
 
     # ------------------------------------------------------------------
     # read path

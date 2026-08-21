@@ -100,8 +100,15 @@ def write_trends_artifacts(out_dir: Path, report: TrendsReport, agenda: Agenda) 
     paths = {
         "trends_csv": out_dir / "trends.csv",
         "agenda_json": out_dir / "agenda.json",
+        "records_json": out_dir / "records.json",
     }
     report.to_frame().to_csv(paths["trends_csv"], index=False)
     paths["agenda_json"].write_text(
         json.dumps(agenda.to_dict(), indent=2, default=str), encoding="utf-8")
+    # persist the full scored TrendRecords (kind,name → typename) so downstream
+    # consumers — the episode producer, the dashboard, future API surfaces —
+    # can load them without recomputing detect_trends against the lakehouse.
+    paths["records_json"].write_text(
+        json.dumps([r.to_dict() for r in report.records], indent=2, default=str),
+        encoding="utf-8")
     return paths

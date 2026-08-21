@@ -17,9 +17,21 @@ from __future__ import annotations
 
 import logging
 import os
+from dataclasses import asdict, dataclass
 from typing import Protocol
 
 log = logging.getLogger(__name__)
+
+
+@dataclass
+class Usage:
+    """Token accounting for a single completion call."""
+    input_tokens: int = 0
+    output_tokens: int = 0
+    model: str = ""
+
+    def to_dict(self) -> dict:
+        return asdict(self)
 
 
 class LLM(Protocol):
@@ -37,6 +49,9 @@ class LocalWriter:
     templated over numbers that came from evidence packs."""
 
     name = "local"
+
+    def __init__(self):
+        self.last_usage = Usage(model="local")
 
     def complete(self, system: str, prompt: str) -> str:
         # The report writer passes pre-structured instructions; the local
@@ -82,6 +97,12 @@ class AnthropicLLM:
             system=system,
             messages=[{"role": "user", "content": prompt}],
         )
+        us = getattr(resp, "usage", None)
+        self.last_usage = Usage(
+            input_tokens=getattr(us, "input_tokens", 0) or 0 if us else 0,
+            output_tokens=getattr(us, "output_tokens", 0) or 0 if us else 0,
+            model=self.model,
+        )
         return "".join(b.text for b in resp.content if getattr(b, "type", "") == "text")
 
 
@@ -106,6 +127,13 @@ class OpenAILLM:
                 {"role": "user", "content": prompt},
             ],
         )
+        # OpenAI exposes token counts via `usage`; zero if absent.
+        us = getattr(resp, "usage")
+        self.last_usage = Usage(
+            input_tokens=getattr(us, "prompt_tokens", 0) or 0,
+            output_tokens=getattr(us, "completion_tokens", 0) or 0,
+            model=self.model,
+        ) if us else Usage(model=self.model)
         return resp.choices[0].message.content or ""
 
 

@@ -49,6 +49,14 @@ class EvidencePack:
         return [e for e in self.evidences if e.channel == channel]
 
     @property
+    def exemplar_similarity(self) -> float:
+        """Best exemplar similarity across posting/news channels, or 0.0."""
+        scores = [e.metrics.get("similarity", 0.0)
+                  for e in self.evidences
+                  if isinstance(e.metrics.get("similarity", 0.0), (int, float))]
+        return max(scores) if scores else 0.0
+
+    @property
     def has_grounding(self) -> bool:
         return any(e.channel == "aggregate" or e.channel == "series_row"
                    for e in self.evidences)

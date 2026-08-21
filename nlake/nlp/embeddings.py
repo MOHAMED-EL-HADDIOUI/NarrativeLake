@@ -82,6 +82,7 @@ class VectorStore:
         self.embedder = embedder or HashingEmbedder()
         self._vectors: np.ndarray | None = None
         self._records: list[dict] = []
+        self._id_to_idx: dict[str, int] = {}
         self._load()
 
     # ------------------------------------------------------------------
@@ -101,6 +102,12 @@ class VectorStore:
                 for line in self._meta_path.read_text(encoding="utf-8").splitlines()
                 if line.strip()
             ]
+            # first occurrence wins, exactly like the old linear scan:
+            # if the sidecar ever holds duplicate ids, upsert() replaces the
+            # same record it always replaced.
+            self._id_to_idx = {}
+            for i, r in enumerate(self._records):
+                self._id_to_idx.setdefault(r["doc_id"], i)
 
     def save(self) -> None:
         if self._vectors is not None:
@@ -114,10 +121,12 @@ class VectorStore:
                vector: np.ndarray | None = None) -> None:
         """Insert or replace one document."""
         vec = vector if vector is not None else self.embedder.embed([text])[0]
-        idx = next((i for i, r in enumerate(self._records) if r["doc_id"] == doc_id), None)
+        idx = self._id_to_idx.get(doc_id)     # O(1): indexing stays linear overall
         record = {"doc_id": doc_id, "text": text, "payload": payload or {}}
         if idx is None:
+            idx = len(self._records)
             self._records.append(record)
+            self._id_to_idx[doc_id] = idx
             self._vectors = vec.reshape(1, -1) if self._vectors is None else \
                 np.vstack([self._vectors, vec.reshape(1, -1)])
         else:

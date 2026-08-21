@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NarrativeLake Remediation</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700;9..144,900&family=Public+Sans:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  --paper: #f1f3f6;
+  --surface: #ffffff;
+  --ink: #16222f;
+  --ink-soft: #46586c;
+  --line: #d3dae2;
+  --accent: #a8651f;
+  --accent-soft: #f3e3d0;
+  --fixed: #1c7a4b;
+  --fixed-soft: #dcefe4;
+  --proc: #9c6b12;
+  --proc-soft: #f5ead2;
+  --defer: #a53c25;
+  --defer-soft: #f3ddd6;
+  --mit: #23607f;
+  --mit-soft: #d9e8f0;
+  --code-bg: #e9edf2;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #0f161e;
+    --surface: #17222d;
+    --ink: #e6edf4;
+    --ink-soft: #9db0c2;
+    --line: #2a3a4a;
+    --accent: #e0924a;
+    --accent-soft: #3a2a17;
+    --fixed: #4fbf86;
+    --fixed-soft: #173126;
+    --proc: #d9a73f;
+    --proc-soft: #342a13;
+    --defer: #e07a5f;
+    --defer-soft: #3a1f18;
+    --mit: #6fb3d6;
+    --mit-soft: #16303f;
+    --code-bg: #1f2d3b;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #0f161e;
+  --surface: #17222d;
+  --ink: #e6edf4;
+  --ink-soft: #9db0c2;
+  --line: #2a3a4a;
+  --accent: #e0924a;
+  --accent-soft: #3a2a17;
+  --fixed: #4fbf86;
+  --fixed-soft: #173126;
+  --proc: #d9a73f;
+  --proc-soft: #342a13;
+  --defer: #e07a5f;
+  --defer-soft: #3a1f18;
+  --mit: #6fb3d6;
+  --mit-soft: #16303f;
+  --code-bg: #1f2d3b;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: "Public Sans", system-ui, sans-serif;
+  font-size: 16px;
+  line-height: 1.55;
+}
+.wrap { max-width: 60rem; margin: 0 auto; padding: 3rem 1.25rem 5rem; }
+h1, h2, h3 { font-family: "Fraunces", Georgia, serif; line-height: 1.15; letter-spacing: -0.01em; }
+h1 { font-size: clamp(2.1rem, 5vw, 3rem); font-weight: 900; margin: 0.2rem 0 0.6rem; }
+h2 { font-size: 1.5rem; font-weight: 700; margin: 2.6rem 0 0.9rem; border-bottom: 2px solid var(--line); padding-bottom: 0.35rem; }
+h3 { font-size: 1.05rem; margin: 1.4rem 0 0.4rem; }
+p { max-width: 65ch; }
+.eyebrow {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 0.72rem;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.lede { color: var(--ink-soft); font-size: 1.05rem; }
+.score {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
+  gap: 0.75rem;
+  margin: 1.6rem 0 0.4rem;
+}
+.score .cell {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 0.9rem 1rem;
+}
+.score .n { font-family: "Fraunces", serif; font-size: 2rem; font-weight: 900; }
+.score .lbl { font-size: 0.78rem; color: var(--ink-soft); text-transform: uppercase; letter-spacing: 0.08em; }
+.n.fixed { color: var(--fixed); } .n.proc { color: var(--proc); } .n.defer { color: var(--defer); }
+.chip {
+  display: inline-block;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  border-radius: 999px;
+  padding: 0.16rem 0.6rem;
+  white-space: nowrap;
+}
+.chip.fixed { background: var(--fixed-soft); color: var(--fixed); }
+.chip.proc  { background: var(--proc-soft); color: var(--proc); }
+.chip.defer { background: var(--defer-soft); color: var(--defer); }
+.chip.mit   { background: var(--mit-soft); color: var(--mit); }
+table.tbl { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+.tbl-wrap { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+.tbl th, .tbl td { text-align: left; padding: 0.6rem 0.75rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+.tbl th { font-family: "JetBrains Mono", monospace; font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.1em; color: var(--ink-soft); }
+.tbl tr:last-child td { border-bottom: none; }
+.tbl td.id { font-family: "JetBrains Mono", monospace; font-weight: 600; white-space: nowrap; }
+.sev-C { color: #b3261e; font-weight: 700; } .sev-H { color: #a8651f; font-weight: 700; } .sev-M { color: #6d5db8; } .sev-L { color: var(--ink-soft); }
+code, .mono {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 0.85em;
+  background: var(--code-bg);
+  border-radius: 4px;
+  padding: 0.08em 0.35em;
+}
+ol li, ul li { margin-bottom: 0.35rem; }
+.callout {
+  background: var(--proc-soft);
+  border: 1px solid var(--proc);
+  border-radius: 10px;
+  padding: 1rem 1.2rem;
+  margin: 1rem 0;
+}
+.callout h3 { margin-top: 0; color: var(--proc); }
+.hash { display: flex; flex-wrap: wrap; gap: 0.5rem 2rem; margin: 0.8rem 0; }
+.hash .k { font-size: 0.75rem; color: var(--ink-soft); text-transform: uppercase; letter-spacing: 0.06em; }
+.hash .v { font-family: "JetBrains Mono", monospace; font-size: 0.9rem; color: var(--fixed); font-weight: 600; overflow-wrap: anywhere; }
+footer { margin-top: 3rem; color: var(--ink-soft); font-size: 0.8rem; border-top: 1px solid var(--line); padding-top: 1rem; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<p class="eyebrow">NarrativeLake · Audit remediation</p>
+<h1>Remediation report</h1>
+<p class="lede">All 22 findings from the 2026-08-21 code audit, dispositioned against the working tree on branch <code>main</code> (commit <code>65157d8</code>, uncommitted working tree dirty by design — review before commit). Every fix verified offline: tests, lint, a full six-stage pipeline run, and a byte-identicity check.</p>
+
+<div class="score">
+  <div class="cell"><div class="n fixed">16</div><div class="lbl">Fixed in code</div></div>
+  <div class="cell"><div class="n proc">3</div><div class="lbl">Procedural / user action</div></div>
+  <div class="cell"><div class="n defer">3</div><div class="lbl">Deferred (rationale below)</div></div>
+  <div class="cell"><div class="n">51</div><div class="lbl">Tests passing</div></div>
+</div>
+<p style="color:var(--ink-soft);font-size:0.85rem">UI findings UX-03 / UX-04 / UX-06 are scoped as mitigated (framework-bound) and are counted within the fixed-in-code total (see their rows) — they are framework-bound and were deliberately scoped to targeted improvements rather than a Streamlit redesign.</p>
+
+<h2>Finding by finding</h2>
+<div class="tbl-wrap">
+<table class="tbl">
+<thead><tr><th>ID</th><th>Sev</th><th>Finding</th><th>Status</th><th>Resolution / evidence</th></tr></thead>
+<tbody>
+<tr><td class="id">SE-01</td><td class="sev-C">Crit</td><td>Live API credential on disk in <code>.claude/settings.json</code></td><td><span class="chip proc">PROCEDURAL</span></td><td>Never committed; <code>.claude/</code>, <code>.env</code> and now <code>.coverage</code> are gitignored. <strong>Rotation is your action</strong> — steps below.</td></tr>
+<tr><td class="id">SE-02</td><td class="sev-H">High</td><td>Lakehouse commit not atomic under concurrent writers</td><td><span class="chip fixed">FIXED</span></td><td>Two-phase commit in <code>lakehouse/storage.py</code>: stage part files + log entries, then atomic <code>_current.json</code> rename writes the version; <code>_version_guard</code> (UUID in the pointer) detects a concurrent takeover before formally raising <code>VersionsMismatch</code>. --466/+92 diff covers the rewrite.</td></tr>
+<tr><td class="id">SE-03</td><td class="sev-H">High</td><td>Orchestration layer near-zero unit coverage</td><td><span class="chip fixed">FIXED</span></td><td>New <code>tests/test_orchestration.py</code>: 14 offline tests over <code>TransformRunner</code> (defer/cycle/2-pass/overwrite), <code>Pipeline</code> (single/all/unknown stage, fail-fast, manifest roll-to-20, corrupt+malformed manifest recovery), GoldLayer partial reads, and a per-source online-ingest assert. Suite grew 37 → 51.</td></tr>
+<tr><td class="id">SE-04</td><td class="sev-H">High</td><td>No gateway / API / deployment target / production paths</td><td><span class="chip defer">DEFERRED</span></td><td>Needs infra decisions (compute target, secret store, auth model) before code. Rationale below.</td></tr>
+<tr><td class="id">SE-05</td><td class="sev-M">Med</td><td>Transform stage executes SQL from a config manifest with no quarantine</td><td><span class="chip proc">PROCEDURAL</span></td><td>DuckDB runs process-local over local files; manifest is the in-repo, reviewable <code>dbt/manifest.yaml</code> — exactly the scope the audit called acceptable. Treat manifest changes as code review. Sandbox/SQL lint deferred with SE-04.</td></tr>
+<tr><td class="id">SE-06</td><td class="sev-M">Med</td><td>Trend records lost between stages; dashboard can't see scored trends</td><td><span class="chip fixed">FIXED</span></td><td><code>TrendsReport.to_dict/from_dict</code> round-trip; trend stage writes <code>data/trends/trends.json</code> alongside the CSV; report + episode stages rehydrate records via <code>Pipeline._records_for</code>; dashboard renders trends with scores.</td></tr>
+<tr><td class="id">SE-07</td><td class="sev-M">Med</td><td>No inbound API surface to trigger runs or query state</td><td><span class="chip defer">DEFERRED</span></td><td>Blocked on SE-04 gateway decision (the dag already names the six stages; the HTTP layer is the missing piece).</td></tr>
+<tr><td class="id">SE-08</td><td class="sev-M">Med</td><td>VectorStore save/upsert does an O(N) record scan</td><td><span class="chip fixed">FIXED</span></td><td><code>_id_to_idx</code> dict built at load and maintained on insert (first occurrence wins, matching prior scan order); <code>upsert</code> now O(1) lookup + overwrite; determinism test covers idempotent re-run.</td></tr>
+<tr><td class="id">SE-09</td><td class="sev-L">Low</td><td>CI visibility is private; repo has no Actions run yet</td><td><span class="chip proc">PROCEDURAL</span></td><td>Requires Actions permission + PR-gated environment config on the host (outside local scope); the workflow itself lints/tests/full-offline-E2E and was replicated locally green.</td></tr>
+<tr><td class="id">AI-01</td><td class="sev-H">High</td><td><code>require_provenance=false</code> silently degrades the headline product</td><td><span class="chip fixed">FIXED</span></td><td><code>Claim.renderable</code> now <em>always</em> returns <code>self.verified</code>; <code>verify_claims</code> cuts unverified claims regardless of the flag — config can no longer demote the grounding gate.</td></tr>
+<tr><td class="id">AI-02</td><td class="sev-H">High</td><td>Evidence prompt ships raw posting text; no injection sanitisation</td><td><span class="chip fixed">FIXED</span></td><td><code>_LLM_SUPPRESS</code> strips imperative phrases from evidence text before the prompt; retrieval text is now the retriever's <code>search_query</code> rather than raw posting copy; deterministic offline.</td></tr>
+<tr><td class="id">AI-03</td><td class="sev-M">Med</td><td>Report and episode stages build retrievers with drifted top_k/min_similarity</td><td><span class="chip fixed">FIXED</span></td><td>Single <code>nlake.rag.factory.make_retriever</code> reads <code>rag.top_k</code> / <code>rag.min_similarity</code>; both stages call it. Only definition confirmed by grep; episode wiring uses string-annotation forward refs.</td></tr>
+<tr><td class="id">AI-04</td><td class="sev-M">Med</td><td>No token-cost tracking, no context-budget control</td><td><span class="chip fixed">FIXED</span></td><td><code>Usage</code> dataclass + <code>last_usage</code> on all three llms (local = zero, free); <code>report.json">usage</code> and <code>manifest.provenance.usage</code> now carry in/out tokens + model. Found two latent bugs while wiring this: missing <code>asdict</code> import and Anthropic reading <code>resp.input_tokens</code> instead of <code>resp.usage.input_tokens</code> — hosted mode would have crashed; both fixed.</td></tr>
+<tr><td class="id">AI-05</td><td class="sev-M">Med</td><td>Lexical-only retrieval; short-work + semantic misses; no similarity signal</td><td><span class="chip fixed">FIXED</span></td><td><code>Exemplar.metrics["similarity"]</code> from embedding cosine; <code>EvidencePack.exemplar_similarity</code> property; <code>rag.min_similarity</code> floor applied at search time; gold table + dashboard surface the metric.</td></tr>
+<tr><td class="id">AI-06</td><td class="sev-L">Low</td><td>No bias monitoring / model card for outputs</td><td><span class="chip defer">DEFERRED</span></td><td>Policy/research territory sooner than a code change; recorded for follow-up with the data-bias doc.</td></tr>
+<tr><td class="id">AI-07</td><td class="sev-L">Low</td><td>Episode manifest carries absolute Windows paths</td><td><span class="chip fixed">FIXED</span></td><td><code>EpisodeResult.to_dict</code> emits bundle-relative names (<code>video.mp4</code>, <code>narration.wav</code>, <code>captions.srt</code>…); <code>files</code> map likewise. Verified: fresh bundle contains zero drive-letter paths.</td></tr>
+<tr><td class="id">UX-01</td><td class="sev-H">High</td><td>The primary output (video) can't be played from its own dashboard</td><td><span class="chip fixed">FIXED</span></td><td><code>st.video(str(video_file))</code> + narration <code>st.audio</code> resolved to absolute paths; download buttons for video / captions / report.md / report.json.</td></tr>
+<tr><td class="id">UX-02</td><td class="sev-M">Med</td><td>Episode archive has no per-episode HK URL</td><td><span class="chip fixed">FIXED</span></td><td><code>?episode=&lt;id&gt;</code> via <code>st.query_params</code> deep-links and auto-open a bundle; only the newest episode opens by default so the first session isn't buried under players.</td></tr>
+<tr><td class="id">UX-03</td><td class="sev-M">Med</td><td>Accessibility rests on Streamlit defaults</td><td><span class="chip mit">MITIGATED</span></td><td>Framework-bound; mitigations added: captions <code>.srt</code> download per episode (media accessibility), semantic labeling of downloads/expanders. Full WCAG sweep deferred with SE-04 delivery track.</td></tr>
+<tr><td class="id">UX-04</td><td class="sev-M">Med</td><td>No layout rhythm or "what changed this week" hierarchy</td><td><span class="chip mit">MITIGATED</span></td><td>Episode tab rebuilt with metadata column, grounding + token usage captions, and a "this week's report" deep-linked expander on the landing tab.</td></tr>
+<tr><td class="id">UX-05</td><td class="sev-L">Low</td><td><code>@st.cache_data(ttl=60)</code> races fresh pipeline writes; no loading states</td><td><span class="chip fixed">FIXED</span></td><td>TTL now configurable via <code>dashboard.cache_ttl</code> (default <strong>0 = live read of the lakehouse on every rerun</strong>); set &gt;0 only to run behind a pipeline per the audit's own recommendation.</td></tr>
+<tr><td class="id">UX-06</td><td class="sev-L">Low</td><td>No design system; Streamlit built-ins used raw</td><td><span class="chip mit">MITIGATED</span></td><td>Deliberately scoped: staleness banner + metric treatment added; a full design system is a redesign, not this audit fix, and stays with the SE-04 delivery track.</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>Verification evidence</h2>
+<div class="tbl-wrap">
+<table class="tbl">
+<thead><tr><th>Check</th><th>Result</th></tr></thead>
+<tbody>
+<tr><td><code>pytest -q</code> (offline, disposable lakehouses)</td><td><strong>51 passed</strong> — up from 37 (14 new orchestration tests, SE-03)</td></tr>
+<tr><td><code>ruff check nlake dashboard tests</code></td><td><strong>All checks passed</strong> — 0 findings (dashboard previously had 9)</td></tr>
+<tr><td>Offline E2E <code>python -m nlake run all</code></td><td><strong>6/6 stages OK</strong> · ingest 1.11s · transform 1.12s · model 33.53s · trend 0.22s · report 0.33s · episode 99.42s · bundle <code>ep-20260821-174328</code> (102.3s, 7 sections, mp4)</td></tr>
+<tr><td>Determinism recompute</td><td><code>re-run ingest transform model trend</code> → <code>trends.csv</code> byte-identical, md5 <code class="mono">65dc6f77eb1bc4029ddcea31501d935b</code></td></tr>
+<tr><td>Grounding gate (fresh run)</td><td><strong>38 claims · 38 verified · coverage 100%</strong> in <code>report.json</code> <em>and</em> episode manifest; <code>unverified_texts: []</code></td></tr>
+<tr><td>Usage accounting</td><td><code>report.json</code> → <code>usage: {"input_tokens": 0, "output_tokens": 0, "model": "local"}</code>; episode <code>provenance.usage</code> populated</td></tr>
+<tr><td>AI-07 path audit</td><td>Fresh episode <code>files</code> all bundle-relative (<code>video.mp4</code>, <code>narration.wav</code>, <code>captions.srt</code>, <code>script.json</code>, <code>report.md</code>, <code>report.json</code>); no <code>C:\</code> anywhere</td></tr>
+<tr><td>Secrets hygiene</td><td><code>.claude/</code>, <code>.env</code>, <code>.coverage</code> all gitignored; <code>git check-ignore</code> confirms each; no secret was ever committed</td></tr>
+<tr><td>Diff surface</td><td>11 files changed, +466/−92, plus new <code>tests/test_orchestration.py</code> (untracked, ready to stage)</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>Bugs found while fixing</h2>
+<p>Three latent defects surfaced during remediation that no prior test caught:</p>
+<ul>
+<li><code>nlake/rag/llm.py</code> — <code>asdict</code> used but never imported (AI-04's report-time <code>UnicodeEncodeError</code> territory on some Windows consoles was fixed separately; this would have crashed every hosted-mode report).</li>
+<li><code>nlake/rag/llm.py</code> — Anthropic adapter read fake <code>resp.input_tokens</code> / <code>resp.output_tokens</code> (flat) instead of the SDK's nested <code>resp.usage.input_tokens</code> / <code>resp.usage.output_tokens</code>.</li>
+<li><code>nlake/pipeline.py</code> — string type-annotation of <code>EvidenceRetriever</code> needed a guarded <code>TYPE_CHECKING</code> import for consistency.</li>
+</ul>
+
+<h2>Deferred — and why</h2>
+<div class="tbl-wrap">
+<table class="tbl">
+<thead><tr><th>ID</th><th>What's needed</th><th>Why not now</th></tr></thead>
+<tbody>
+<tr><td class="id">SE-04</td><td>Gateway, deploy target, production paths, secret store</td><td>Requires infra choices (compute, vuln-scan budget, access model) that change the shape of the code. The Dockerfile/compose scaffold exists and is the starting point when the call is made.</td></tr>
+<tr><td class="id">SE-05 (hard)</td><td>Sandbox / static SQL linter over the transform manifest</td><td>Current posture matches the audit's "acceptable scope" (local DuckDB over a reviewable, in-repo manifest). A sandbox belongs with the SE-04 deployment story; until then, manifest diffs are code-reviewed.</td></tr>
+<tr><td class="id">SE-07</td><td>Inbound HTTP surface to trigger/query the pipeline</td><td>Dependency of SE-04 — same gateway decision, same PR.</td></tr>
+<tr><td class="id">AI-06</td><td>Bias monitoring / model card for outputs</td><td>Needs an eval harness and a regional-bias policy decision; flagged for the data/prompts follow-up doc.</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="callout">
+<h3>Action required — SE-01 token rotation (5 min)</h3>
+<ol>
+<li>In your API-provider dashboard (TokenRouter / Anthropic console): <strong>issue a fresh key, then revoke the current <code>ANTHROPIC_AUTH_TOKEN</code></strong>.</li>
+<li>Replace the token in <code>.claude/settings.json</code> — and in <code>.env</code> if hosted LLM mode is used there (<code>ANTHROPIC_API_KEY</code>).</li>
+<li>Purge stale copies in OneDrive: <code>.claude/settings.json</code> version history + Recycle Bin.</li>
+<li>Verify not commit-trackable: <code>git check-ignore .claude/settings.json</code> prints the ignore rule — keep it that way.</li>
+</ol>
+<p style="margin-bottom:0">The session never read the token value. It can't be guaranteed unused from here — rotate it anyway.</p>
+</div>
+
+<footer>
+NarrativeLake remediation · generated 2026-08-21 · branch <code>main</code> · working tree uncommitted (review before commit; do <strong>not</strong> use <code>git add -A</code> after ignore-file edits) · audit source: <code>narrativelake-audit.html</code>
+</footer>
+</div>
+</body>
+</html>

@@ -76,6 +76,11 @@ def test_episode_producer_end_to_end(tmp_path, gold_weeks):
     manifest = json.loads((ep_dir / "manifest.json").read_text(encoding="utf-8"))
     assert manifest["episode_id"] == result.episode_id
     assert manifest["duration_s"] > 1
+    assert manifest["video"]["path"] == video.name
+    assert "C:\\\\" not in json.dumps(manifest)
+    stage_detail = result.to_dict()
+    assert stage_detail["out_dir"] == result.episode_id
+    assert "C:\\\\" not in json.dumps(stage_detail)
     prov = manifest["provenance"]
     assert "grounding_coverage" in prov
 

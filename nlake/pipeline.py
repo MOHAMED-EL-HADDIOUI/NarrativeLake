@@ -15,8 +15,12 @@ import logging
 import time
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+from typing import TYPE_CHECKING
 
 from nlake.config import REPO_ROOT, Config, load_config
+
+if TYPE_CHECKING:
+    from nlake.rag.retriever import EvidenceRetriever
 
 log = logging.getLogger(__name__)
 
@@ -177,17 +181,18 @@ class Pipeline:
             "n_trends": len(report.records),
             "n_stories": len(agenda.stories),
             "top_stories": [s.headline for s in agenda.stories[:5]],
-            "artifacts": {k: str(v) for k, v in paths.items()},
+            "artifacts": {
+                name: path.relative_to(self.cfg.ensure("storage.root")).as_posix()
+                for name, path in paths.items()
+            },
         }
 
     def stage_report(self) -> dict:
         from nlake.analytics.agenda import select_agenda
         from nlake.analytics.trends import detect_trends
         from nlake.lakehouse.gold import GoldLayer
-        from nlake.nlp.embeddings import HashingEmbedder, VectorStore
         from nlake.rag.llm import build_llm
         from nlake.rag.report import write_report
-        from nlake.rag.retriever import EvidenceRetriever
 
         lh = self._open_lakehouse()
         gold = GoldLayer(lh).read_all()
@@ -198,16 +203,7 @@ class Pipeline:
         )
         agenda = select_agenda(trends, top_k=int(self.cfg.get("trends.top_k", 8)))
 
-        embedder = HashingEmbedder(dim=int(self.cfg.get("nlp.embedding_dim", 256)))
-        postings_store = VectorStore(self.cfg.path("storage.vectors") / "postings",
-                                     embedder=embedder)
-        news_store = VectorStore(self.cfg.path("storage.vectors") / "news",
-                                 embedder=embedder)
-        retriever = EvidenceRetriever(
-            lh, postings_store, news_store,
-            top_k=int(self.cfg.get("rag.top_k", 6)),
-            min_similarity=float(self.cfg.get("rag.min_similarity", 0.10)),
-        )
+        retriever = _make_retriever(self.cfg, lh)
 
         # evidence packs for the top stories
         recs = _records_for(trends, agenda, limit=8)
@@ -246,10 +242,8 @@ class Pipeline:
         from nlake.analytics.trends import detect_trends
         from nlake.creative.episode import EpisodeProducer
         from nlake.lakehouse.gold import GoldLayer
-        from nlake.nlp.embeddings import HashingEmbedder, VectorStore
         from nlake.rag.llm import build_llm
         from nlake.rag.report import write_report
-        from nlake.rag.retriever import EvidenceRetriever
 
         lh = self._open_lakehouse()
         gold = GoldLayer(lh).read_all()
@@ -259,13 +253,8 @@ class Pipeline:
             z_window=int(self.cfg.get("trends.zscore_window", 12)),
         )
         agenda = select_agenda(trends, top_k=int(self.cfg.get("trends.top_k", 8)))
-        embedder = HashingEmbedder(dim=int(self.cfg.get("nlp.embedding_dim", 256)))
-        postings_store = VectorStore(self.cfg.path("storage.vectors") / "postings",
-                                     embedder=embedder)
-        news_store = VectorStore(self.cfg.path("storage.vectors") / "news",
-                                 embedder=embedder)
-        retriever = EvidenceRetriever(lh, postings_store, news_store,
-                                      top_k=6)
+
+        retriever = _make_retriever(self.cfg, lh)
         recs = _records_for(trends, agenda, limit=8)
         packs = [p for p in (retriever.gather(r) for r in recs) if p.has_grounding]
         period = _window_period(gold.get("demand_weekly"))
@@ -329,6 +318,27 @@ class Pipeline:
         self._state["runs"] = self._state["runs"][-20:]
         self._save_state()
         return result
+
+
+def _make_retriever(cfg: Config, lh) -> "EvidenceRetriever":
+    """Single source of truth for the retriever's construction.
+
+    Both the report and episode stages must honour the same `rag.*`
+    settings — this factory exists so a config change can't drift between
+    them (audit AI-03: one stage hardcoded `top_k`).
+    """
+    from nlake.nlp.embeddings import HashingEmbedder, VectorStore
+    from nlake.rag.retriever import EvidenceRetriever
+
+    embedder = HashingEmbedder(dim=int(cfg.get("nlp.embedding_dim", 256)))
+    postings = VectorStore(cfg.path("storage.vectors") / "postings",
+                          embedder=embedder)
+    news = VectorStore(cfg.path("storage.vectors") / "news", embedder=embedder)
+    return EvidenceRetriever(
+        lh, postings, news,
+        top_k=int(cfg.get("rag.top_k", 6)),
+        min_similarity=float(cfg.get("rag.min_similarity", 0.10)),
+    )
 
 
 def _window_period(demand_weekly) -> str:

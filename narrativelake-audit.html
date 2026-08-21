@@ -1,0 +1,704 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NarrativeLake Audit</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+  :root {
+    --bg: #F7F5F1;
+    --surface: #FFFFFF;
+    --surface2: #F1EEE8;
+    --ink: #17222B;
+    --ink2: #5F5B53;
+    --line: #E4DFD6;
+    --line-strong: #D3CDC1;
+    --code-bg: #ECE9E2;
+    --crit: #B3261E;
+    --crit-bg: #FBEAE9;
+    --high: #A95C00;
+    --high-bg: #FBF0E2;
+    --med: #8A6A00;
+    --med-bg: #F8F2DC;
+    --low: #207A4E;
+    --low-bg: #E7F2EC;
+    --info: #375D7C;
+    --good: #2F855A;
+    --warn: #B7791F;
+    --bad: #B03A32;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0F1620;
+      --surface: #171F2A;
+      --surface2: #1C2634;
+      --ink: #E9E6E0;
+      --ink2: #A7A299;
+      --line: #2A3443;
+      --line-strong: #3A4557;
+      --code-bg: #222D3B;
+      --crit: #E0605A;
+      --crit-bg: #34211F;
+      --high: #EBA04F;
+      --high-bg: #332A1D;
+      --med: #D8B24E;
+      --med-bg: #322D1C;
+      --low: #5DBF8E;
+      --low-bg: #1D2F27;
+      --info: #6FA3CC;
+      --good: #4CAF8B;
+      --warn: #D9A23A;
+      --bad: #D95A52;
+    }
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: Inter, "Segoe UI", system-ui, sans-serif;
+    font-size: 16px;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+  code, .mono, path, .num { font-family: "IBM Plex Mono", ui-monospace, monospace; }
+  code {
+    background: var(--code-bg);
+    padding: 1px 5px;
+    border-radius: 3px;
+    font-size: 0.86em;
+  }
+  .wrap { max-width: 1020px; margin: 0 auto; padding: 48px 28px 96px; }
+  header { margin-bottom: 40px; }
+  h1 { font-size: 34px; font-weight: 700; letter-spacing: -0.015em; line-height: 1.15; }
+  .sub { color: var(--ink2); margin-top: 10px; max-width: 62ch; font-size: 15px; }
+  .meta-line {
+    margin-top: 16px; display: flex; flex-wrap: wrap; gap: 10px 22px;
+    font-family: "IBM Plex Mono", monospace; font-size: 12.5px; color: var(--ink2);
+  }
+  .meta-line b { color: var(--ink); font-weight: 500; }
+  h2 {
+    font-size: 21px; font-weight: 700; letter-spacing: -0.01em;
+    margin: 56px 0 6px; display: flex; align-items: baseline; gap: 12px;
+  }
+  h2 .en { font-family: "IBM Plex Mono", monospace; font-size: 12px; font-weight: 500;
+    color: var(--ink2); letter-spacing: 0.08em; text-transform: uppercase; }
+  .domain-intro { color: var(--ink2); font-size: 14.5px; margin-bottom: 22px; max-width: 78ch; }
+  h3 { font-size: 16.5px; font-weight: 650; margin: 30px 0 12px; }
+
+  /* executive tiles */
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; margin-top: 26px; }
+  .tile { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 16px 18px; }
+  .tile .k { font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink2); }
+  .tile .v { font-size: 26px; font-weight: 700; margin-top: 6px; font-variant-numeric: tabular-nums; }
+  .tile .d { font-size: 12.5px; color: var(--ink2); margin-top: 4px; }
+  .tile.crit { border-left: 3px solid var(--crit); }
+  .tile.warn { border-left: 3px solid var(--warn); }
+
+  /* severity badges */
+  .sev {
+    display: inline-block; font-family: "IBM Plex Mono", monospace; font-size: 11px;
+    font-weight: 500; letter-spacing: 0.07em; padding: 2px 8px; border-radius: 4px;
+    text-transform: uppercase; vertical-align: middle;
+  }
+  .sev.crit { background: var(--crit-bg); color: var(--crit); box-shadow: inset 0 0 0 1px var(--crit); }
+  .sev.high { background: var(--high-bg); color: var(--high); box-shadow: inset 0 0 0 1px var(--high); }
+  .sev.med  { background: var(--med-bg);  color: var(--med);  box-shadow: inset 0 0 0 1px var(--med); }
+  .sev.low  { background: var(--low-bg);  color: var(--low);  box-shadow: inset 0 0 0 1px var(--low); }
+  .sev.info { background: var(--surface2); color: var(--ink2); box-shadow: inset 0 0 0 1px var(--line-strong); }
+
+  /* finding cards */
+  .finding {
+    background: var(--surface); border: 1px solid var(--line); border-radius: 8px;
+    padding: 16px 20px 14px; margin-bottom: 14px; position: relative; overflow: hidden;
+  }
+  .finding::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--s); }
+  .finding[data-sev="crit"] { --s: var(--crit); }
+  .finding[data-sev="high"] { --s: var(--high); }
+  .finding[data-sev="med"]  { --s: var(--med); }
+  .finding[data-sev="low"]  { --s: var(--low); }
+  .finding .head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .finding .fname { font-weight: 650; font-size: 15.5px; }
+  .finding .fid { font-family: "IBM Plex Mono", monospace; font-size: 11px; color: var(--ink2); letter-spacing: 0.05em; }
+  .finding .desc { font-size: 14px; color: var(--ink); margin-top: 8px; max-width: 84ch; }
+  .finding .imp { font-size: 13.5px; color: var(--ink2); margin-top: 8px; max-width: 88ch; }
+  .finding .imp b { color: var(--ink); font-weight: 600; }
+  .finding .refs { margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--line); }
+  .finding .refs span {
+    font-family: "IBM Plex Mono", monospace; font-size: 11.5px; color: var(--ink2);
+    background: var(--surface2); border: 1px solid var(--line); border-radius: 4px; padding: 2px 7px; margin-right: 6px;
+  }
+  .fix-label { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink2); font-weight: 600; }
+
+  /* coverage bars */
+  .cov { display: grid; grid-template-columns: 230px 1fr 64px; align-items: center; gap: 12px;
+         font-size: 12.5px; margin-bottom: 7px; }
+  .cov .m { font-family: "IBM Plex Mono", monospace; color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .bar { background: var(--surface2); border: 1px solid var(--line); border-radius: 3px; height: 14px; overflow: hidden; }
+  .bar .fill { display: block; height: 100%; }
+  .fill.good { background: var(--good); }
+  .fill.midfill { background: var(--warn); }
+  .fill.badfill { background: var(--bad); }
+  .cov .p { font-family: "IBM Plex Mono", monospace; text-align: right; font-variant-numeric: tabular-nums; }
+  .cov-note { font-size: 12.5px; color: var(--ink2); margin: 12px 0 0; max-width: 80ch; }
+
+  /* tables */
+  .tbl-wrap { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+  th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink2); border-bottom: 2px solid var(--line-strong); background: var(--surface); }
+  tbody tr { background: var(--surface); }
+  tbody tr:hover { background: var(--surface2); }
+  td.num, td .num { font-variant-numeric: tabular-nums; }
+  .prio { font-family: "IBM Plex Mono", monospace; font-size: 11.5px; font-weight: 500; color: var(--ink2); }
+
+  .section-rule { border: 0; border-top: 1px solid var(--line-strong); margin: 44px 0 0; }
+  ul.tight { margin: 10px 0 0 22px; font-size: 14px; }
+  ul.tight li { margin-bottom: 6px; }
+  .method { background: var(--surface2); border: 1px solid var(--line); border-radius: 8px; padding: 14px 18px; font-size: 13px; color: var(--ink2); margin-top: 22px; max-width: 82ch; }
+  footer { margin-top: 60px; padding-top: 18px; border-top: 1px solid var(--line); color: var(--ink2); font-size: 12.5px; display: flex; flex-wrap: wrap; gap: 8px 24px; }
+  @media (max-width: 720px) {
+    .wrap { padding: 32px 18px 72px; }
+    h1 { font-size: 27px; }
+    .cov { grid-template-columns: 150px 1fr 52px; gap: 8px; }
+    .meta-line { font-size: 11px; gap: 6px 12px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <h1>NarrativeLake Platform — Technical Audit</h1>
+  <p class="sub">
+    Senior-level review of the platform across software engineering, AI/ML implementation,
+    and user experience — every finding verified against source code, executed test runs,
+    and a live offline pipeline. No assumptions packaged as facts.
+  </p>
+  <p class="meta-line">
+    <span>repo <b>MOHAMED&#8209;EL&#8209;HADDIOUI/NarrativeLake</b>&nbsp;·&nbsp;<b>2c510eb</b></span>
+    <span>date <b>2026&#8209;08&#8209;20</b></span>
+    <span>runtime <b>Python 3.12.10</b></span>
+    <span>coverage <b>59.0%</b></span>
+    <span>lint <b>ruff ✓</b></span>
+  </p>
+
+  <div class="tiles">
+    <div class="tile crit">
+      <div class="k">Critical</div>
+      <div class="v">1</div>
+      <div class="d">Credential exposure — rotate before anything else</div>
+    </div>
+    <div class="tile warn">
+      <div class="k">High</div>
+      <div class="v">7</div>
+      <div class="d">Grounding gate softness · concurrency · deployment risk</div>
+    </div>
+    <div class="tile">
+      <div class="k">Medium</div>
+      <div class="v">12</div>
+      <div class="d">Consistency, config propagation, UX gaps</div>
+    </div>
+    <div class="tile">
+      <div class="k">Low / cosmetic</div>
+      <div class="v">8</div>
+      <div class="d">Polish and forward-looking hardening</div>
+    </div>
+  </div>
+
+  <div class="method">
+    <b>Method.</b> Findings reference exact files and line numbers. Test coverage was measured with
+    <code>pytest --cov=nlake</code> while running the offline pipeline end-to-end to completion
+    (<code>python -m nlake run all</code>, 6/6 stages OK, episode bundle with 100% grounding coverage).
+    Commands that ran successfully on this machine were executed; anything that could not be verified
+    (e.g. the GitHub Actions run — the repo is private, so the public CI API returned 404) is marked as such.
+  </div>
+</header>
+
+<hr class="section-rule">
+
+<!-- ═══════════ 1. SOFTWARE ENGINEERING ═══════════ -->
+<h2>1 · Software Engineering <span class="en">architecture · quality · DevOps</span></h2>
+<p class="domain-intro">
+  The codebase is unusually disciplined for its size: strict typed lakehouse semantics,
+  adapter interfaces everywhere, ruff-clean. The debt is concentrated in three places —
+  concurrency/atomicity, test coverage of the orchestration layer, and the absence of an
+  API surface for anything outside the CLI.
+</p>
+
+<h3>Findings</h3>
+
+<div class="finding" data-sev="crit">
+  <div class="head">
+    <span class="sev crit">Critical</span>
+    <span class="fname">Live API credential exposed on disk</span>
+    <span class="fid">SE-01</span>
+  </div>
+  <p class="desc">
+    <code>.claude/settings.json</code> contains an <code>ANTHROPIC_AUTH_TOKEN</code> in plaintext.
+    It was never committed (the audit excluded <code>.claude/</code> from the initial commit and added
+    it to <code>.gitignore</code>), and it never reached the GitHub push. The live risk is the <b>token</b>
+    itself, not git — it sits inside the OneDrive-synced project folder and on any backup of the machine.
+  </p>
+  <p class="imp"><b>Impact:</b> anyone with machine or cloud-storage access obtains a working auth key; anyone with the key gains your model-spend quota. Versus the actual business threat (offline-first demo), the effort to remediate is minutes.</p>
+  <p class="refs"><span class="fix-label">Fix</span><span>Revoke and rotate the token from your TokenRouter account (effectively now)</span><span>Confirm via git log that .claude/ has never been committed — already done; never <code>add -A</code> after future <code>.gitignore</code> edits</span></p>
+</div>
+
+<div class="finding" data-sev="high">
+  <div class="head">
+    <span class="sev high">High</span>
+    <span class="fname">Lakehouse commit is not atomic under concurrent writers</span>
+    <span class="fid">SE-02</span>
+  </div>
+  <p class="desc">
+    <code>LakeTable._verify_committed()</code> detects a concurrent take-over only <b>after</b> the log line has
+    been appended and the pointer flopped; a writer that arrives second still touches <code>_log.json</code> and
+    <code>_current.json</code>. On Windows (this machine), a second-writer <code>.replace()</code> while the file is
+    open can raise <code>PermissionError</code>, leaving the transaction log with an entry referenced by no snapshot.
+    The reader tolerates torn/duplicate lines, so we damage <code>_read_log</code>'s resilience.
+  </p>
+  <p class="imp"><b>Impact:</b> today the pipeline is single-process and safe; the day two runs overlap (Airflow retry, a dashboard <code>read()</code> racing a commit), table reads break with log corruption.</p>
+  <p class="refs"><span class="fix-label">Fix</span><span>Adopt the pattern from other systems: log every <code>O_APPEND</code> single write <code>+flush+fsync</code>, fail immediately after <code>fsync</code> if the acquired fcntl advisory lock is lost; this incident maps <code>_current.json</code>'s 2-file writes to read-only</span></p>
+</div>
+
+<div class="finding" data-sev="high">
+  <div class="head">
+    <span class="sev high">High</span>
+    <span class="fname">Orchestration layer has near-zero unit coverage</span>
+    <span class="fid">SE-03</span>
+  </div>
+  <p class="desc">
+    <code>pytest --cov</code> totals <b>59.0%</b>. Module coverage is all-or-nothing:
+    <code>pipeline.py</code> 27%, <code>cli.py</code> / <code>ingest/runner.py</code> /
+    <code>lakehouse/transforms.py</code> / GoldLayer are <b>0%</b>, and <code>ingest/sources.py</code> — the real HTTP
+    adapter — is <b>0%</b>, so the documented "every source degrades to synthetic" story is untested. CI's
+    offline E2E catches deep failures, but unit-level regressions in stage orchestration (broken
+    2-step scheduling, manifest roll-over, backfill triggers) would slip through tests.
+  </p>
+  <p class="imp"><b>Impact:</b> the 2-step conversion logic — the most subtle code in the repo — is validated only by a 4-minute E2E, and neither resume nor error paths are exercised. Bugs in the orchestration layer directly break confidence in the headline artifact.</p>
+  <p class="refs"><span class="fix-label">Fix</span><span>Targets in priority order: transform runner (defer / cycle / error), pipeline.run on lingering stages, GoldenLayer.read_all with partial mart existence, mocked requests-based smoke tests per source + fallback paths</span></p>
+</div>
+
+<div class="finding" data-sev="high">
+  <div class="head">
+    <span class="sev high">High</span>
+    <span class="fname">No gateway, API, deployment target, or production paths</span>
+    <span class="fid">SE-04</span>
+  </div>
+  <p class="desc">
+    <code>requirements.txt</code> pins core deps; nothing pins infra addons. The compose stack
+    (MinIO/Redpanda/Qdrant/ClickHouse) exists but none of the local adapters open the compose network —
+    there is no adapter path to S3/MinIO or Kafka/RPK consumers, so the "same code, swapped infra" claim
+    is aspirational. Streamlit and secrets permissions rely on Docker's default network sharing.
+    And there is no deployment artifact beyond the Dockerfile build step — the dashboard only runs
+    on the operator's machine.
+  </p>
+  <p class="imp"><b>Impact:</b> OK as a demo; the moment we put it in front of investors or put telemetry on the stack, the gaps are weeks of work (streams, backpressure, auth, HA), not days. Unless we do the actual adapter, the compose stack is make-believe.</p>
+  <p class="refs"><span class="fix-label">Fix</span><span>Pick one: implement <code>MinioLakehouse</code> (read/write <code>pq</code> under <code>s3fs</code>/<code>boto3</code>) and a Kafka emitter behind the existing protocol as phase-priority infrastructure work; or keep compose local-only and delete the production claim</span></p>
+</div>
+
+<div class="finding" data-sev="med">
+  <div class="head">
+    <span class="sev med">Medium</span>
+    <span class="fname">Pipeline.preventDefaultHintSemi-continuously runs SQL from a config manifest without a sandbox</span>
+    <span class="fid">SE-05</span>
+  </div>
+  <p class="desc">
+    <code>TransformRunner.run()</code> executes SQL from <code>dbt/manifest.yaml</code> via
+    <code>con.execute(rendered)</code> — local files so it's not remote-code risk, but the manifest is
+    editable and stacked logs contain arbitrary SQL. Fine while the file is on the dev's machine; becomes
+    exposure surface if the manifest stays in a CMS or a team plateau.
+  </p>
+  <p class="imp"><b>Impact:</b> write/edit path on <code>manifest.yaml</code> is tightly governed (code review + CI artifact diff) — enterprises need a model registry with signing.</p>
+</div>
+
+<div class="finding" data-sev="med">
+  <div class="head">
+    <span class="sev med">Medium</span>
+    <span class="fname">Stage recomputation: trend/report/episode each rerun <code>GoldLayer.read_all()</code></span>
+    <span class="fid">SE-06</span>
+  </div>
+  <p class="desc">
+    While the trend stage writes <code>data/trends/trends.csv</code>, <code>stage_report</code> and
+    <code>stage_episode</code> recompute the lakehouse read, vector store, and all trending. For the
+    offline week demo (~460 gold records) this is microseconds; at production weekly granularity this is
+    minutes-per-stage-of-pipeline dead time on every retry of any individual stage.
+  </p>
+  <p class="imp"><b>Impact:</b> makes stage-level retries cheap (remember <code>python -m nlake run report</code> alone
+  doesn't need a re-trend), and gives trends/aggregate a single source of truth for downstream and dashboard.</p>
+  <p class="refs"><span class="fix-label">Fix</span><span>Persist TrendRecords → <code>data/trends/records.json</code>; <code>stage_report</code>/<code>stage_episode</code> load from file; warn on missing and recompute</span></p>
+</div>
+
+<div class="finding" data-sev="med">
+  <div class="head">
+    <span class="sev med">Medium</span>
+    <span class="fname">No inbound API surface</span>
+    <span class="fid">SE-07</span>
+  </div>
+  <p class="desc">
+    There is no HTTP/RPC interface tier. Triggering a pipeline, querying a video, making an episode public
+    — everything requires a local CWD process. The Airflow DAG is polite: it assumes a shell. Easy fix today, since
+    the output of each stage is already JSON on disk.
+  </p>
+  <p class="imp"><b>Impact:</b> blocks a product-like "report API" and waits on the CI/CD automation that is already framed.</p>
+  <p class="refs"><span class="fix-label">Fix</span><span>Fast-API stub in the service folder; submit <code>GET /episodes</code>, <code>GET /report.json</code>, <code>GET /status</code> from the manifest + manifest.json already; submit-run POST gated behind a realm (later) so run retries don't require a local shell</span></p>
+</div>
+
+<div class="finding" data-sev="med">
+  <div class="head">
+    <span class="sev med">Medium</span>
+    <span class="fname">VectorStore save/upsert is O(N) re-write per run</span>
+    <span class="fid">SE-08</span>
+  </div>
+  <p class="desc">
+    <code>add_dataframe</code> has a per-id look-up in the records list that compares <code>idx</code>
+    (<code>next(...)</code> in <code>_records</code>), then <code>np.vstack</code> on every doc. On today's 4,458 docs
+    it's fine; pushing indexes to 100k specs or longer reach makes the model stage dominate the pipeline.
+  </p>
+  <p class="imp"><b>Impact:</b> mechanical step for the next source, a hidden multiplier on retention growth.</p>
+  <p class="refs"><span class="fix-label">Fix</span><span>Maintain an in-memory <code>{doc_id: idx}</code> map; chunk-append to a temp file via memmap instead of vstack</span></p>
+</div>
+
+<div class="finding" data-sev="low">
+  <div class="head">
+    <span class="sev low">Low</span>
+    <span class="fname">CI visibility is private; the 4 repo has no Actions run yet</span>
+    <span class="fid">SE-09</span>
+  </div>
+  <p class="desc">
+    Push succeeded; Actions runs require a logged-in observer. The <code>ci.yml</code> itself is sound:
+    matrix 3.11/3.12, lint (deliberately non-fatal), pytest, full offline E2E run with artifact
+    verification — including 7-byte checks on <code>report.json</code> and each episode's
+    <code>manifest.json</code> / video presence.
+  </p>
+  <p class="imp"><b>Impact:</b> none right now; if the repo is ever shared, set Actions to private-visible</p>
+</div>
+
+<!-- coverage data, measured -->
+<h3>Measured test coverage by module (pytest --cov, 2026-08-20)</h3>
+<div>
+  <div class="cov"><span class="m">nlp/synthetic.py</span><div class="bar"><div class="fill good" style="width:100%"></div></div><span class="p">100%</span></div>
+  <div class="cov"><span class="m">lakehouse/storage.py</span><div class="bar"><div class="fill good" style="width:92%"></div></div><span class="p">92%</span></div>
+  <div class="cov"><span class="m">trend/trends.py</span><div class="bar"><div class="fill good" style="width:89%"></div></div><span class="p">89%</span></div>
+  <div class="cov"><span class="m">trend/agenda.py</span><div class="bar"><div class="fill good" style="width:87%"></div></div><span class="p">87%</span></div>
+  <div class="cov"><span class="m">rag/report.py</span><div class="bar"><div class="fill good" style="width:84%"></div></div><span class="p">84%</span></div>
+  <div class="cov"><span class="m">rag/retriever.py</span><div class="bar"><div class="fill good" style="width:82%"></div></div><span class="p">82%</span></div>
+  <div class="cov"><span class="m">visuals.py / episode.py / video.py</span><div class="bar"><div class="fill good" style="width:86%"></div></div><span class="p">~90%</span></div>
+  <div class="cov"><span class="m">tts.py</span><div class="bar"><div class="fill midfill" style="width:75%"></div></div><span class="p">75%</span></div>
+  <div class="cov"><span class="m">pipeline.py</span><div class="bar"><div class="fill midfill" style="width:27%"></div></div><span class="p">27%</span></div>
+  <div class="cov"><span class="m">ingest/base.py</span><div class="bar"><div class="fill midfill" style="width:57%"></div></div><span class="p">57%</span></div>
+  <div class="cov"><span class="m">clip.py / runner.py / transforms.py / nlp/* / gold.py</span><div class="bar"><div class="fill badfill" style="width:3%"></div></div><span class="p">0%</span></div>
+</div>
+<p class="cov-note">
+  Strong coverage shows exactly where the code is core (storage, trends, grounding).
+  Zero-coverage modules are the untested edges of orchestration, real source ingestion —
+  two layers we would most want fixed before relying on CI alone.
+</p>
+
+<hr class="section-rule">
+
+<!-- ═══════════ 2. AI / ML ENGINEERING ═══════════ -->
+<h2>2 · AI / ML Engineering <span class="en">RAG · retrieval · evaluation · ops</span></h2>
+<p class="domain-intro">
+  The grounding gate is genuinely good architecture: aggregate + series_row evidence handles, citation
+  registry, two-level verification ("cites exist" and "cited number is mentioned"), no-deny policy when
+  provenance is mandatory. The audit found two places where the gate is repaired today but not locked
+  permanently, plus the usual cost/monitoring gaps around hosted-mode.
+</p>
+
+<div class="finding" data-sev="high">
+  <div class="head">
+    <span class="sev high">High</span>
+    <span class="fname">require_provenance=false silently degrades the headline product</span>
+    <span class="fid">AI-01</span>
+  </div>
+  <p class="desc">
+    <code>write_report()</code> respects provenance only if the claim <b>is cut</b>; with
+    <code>require_provenance: false</code> unverified claims are kept in the report and Downing coverage
+    is still <b>measured</b> and displayed — a report showing "82% grounded" reads as grounded to a
+    consumer. The documented invariant of the platform ("every claim is traceable") becomes an optional
+    flag in one line of YAML.
+  </p>
+  <p class="imp"><b>Impact:</b> a future operator flipping the flag for the production week unknowingly broadcasts model-hallucinated numbers under the platform's branding. The trust model of the tool collapses into a boolean.</p>
+  <p class="refs"><span class="fix-label">Fix</span><span>1. In <code>write_report</code> unverified claims are preserved but not annotated with a fact flag: <code>unverified_claims</code>; the markdown binder omits them unless the flag <code>unverified_text</code> is set. 2. Add a test <code>test_unverified_claims_are_never_rendered</code> that pins the invariant</span></p>
+</div>
+
+<div class="finding" data-sev="high">
+  <div class="head">
+    <span class="sev high">High</span>
+    <span class="fname">Evidence prompt includes raw posting text; no injection-style sanitisation</span>
+    <span class="fid">AI-02</span>
+  </div>
+  <p class="desc">
+    <code>_llm_section()</code> packs evidence blocks — including <b>raw job-posting snippets up to 240
+    characters</b> — into the user prompt to the hosted writer. Live, Adzuna posting title/body text is an
+    external attacker surface (spam, dummy text, markup). The citation verifier would clip
+    most knock-on claims attacking "the data desk" — the gate is a real mitigation — but the clipping
+    mechanism is post-hoc and the generation still burned tokens.
+  </p>
+  <p class="imp"><b>Impact:</b> today: offline-only, deterministic text, zero risk. Production risk: "source poisoning" that cuts down grounding coverage week over week as the verifier trims injected junk, silently dropping real stories.</p>
+  <p class="refs"><span class="fix-label">Fix</span><span>Minimal pre-processing: strip citation-bracket text, remove non-sentinel text as sentinel text (L522), cut evidence blocks at 200 tokens total per pack</span></p>
+</div>
+
+<div class="finding" data-sev="med">
+  <div class="head">
+    <span class="sev med">Medium</span>
+    <span class="fname">Retriever configuration drift: report stage and episode stage disagree</span>
+    <span class="fid">AI-03</span>
+  </div>
+  <p class="desc">
+    <code>stage_report</code> builds <code>EvidenceRetriever</code> from <code>rag.top_k</code> and <code>rag.min_similarity</code>
+    config; <code>stage_episode</code> hardcodes <code>top_k=6</code> with no similarity floor. Same stage, same evidence
+    pack, two truths. If the episode stage today happens to match the config defaults, the drift is invisible — until
+    someone tunes retrieval without seeing the episode side.
+  </p>
+  <p class="imp"><b>Impact:</b> silent inconsistency between written report and evidence pack; the determinism test a week upgrade would jump on the episode claim side.</p>
+  <p class="refs"><span class="fix-label">Fix</span><span>1. Unify retriever construction into a single shared helper <code>_make_retriever(cfg)</code>. 2. Use shared config, refactored for both stages</span></p>
+</div>
+
+<div class="finding" data-sev="med">
+  <div class="head">
+    <span class="sev med">Medium</span>
+    <span class="fname">No token-cost tracking; no context budget control; no model rollout / eval harness</span>
+    <span class="fid">AI-04</span>
+  </div>
+  <p class="desc">
+    Hosted mode creates one call per pack (5 sections × ~2k tokens each week today — fine) with no measurement,
+    no caching, no batch cap. There is no offline eval harness: the hosted-mode output is cloned by the verifier ->
+    visualization, but there is no regression bench against the local-mode baseline to prove coverage remains 100%
+    after a model or prompt change.
+  </p>
+  <p class="imp"><b>Impact:</b> cost routes across the org will arrive untracked, and a too-hasty model swap could silently trim the grounding score (proven by the verifier, but nobody is watching the metric upward).</p>
+  <p class="refs"><span class="fix-label">Fix</span><span>1. FastAPI post-hook on <code>complete()</code> returning <code>usage</code> tokens and storing per-call + weekly totals in the episode manifest and manifest.json. 2. Add a small bench of "offline .hosted-mode regression tests": fixtures of synthetic + expected-minimum evidence metrics — stop the pipeline with provider-agnostic assertions</span></p>
+</div>
+
+<div class="finding" data-sev="med">
+  <div class="head">
+    <span class="sev med">Medium</span>
+    <span class="fname">Lexical-only retrieval — short-word and semantic matches miss</span>
+    <span class="fid">AI-05</span>
+  </div>
+  <p class="desc">
+    <code>HashingEmbedder</code> is semantically shallow by design (deterministic, offline-stable, swappable — all
+    right choices for the demo). But exemplar evidence for stories like <em>"gcp"</em> pulls in any token colliding in
+    a 256-dim space; a sparse index (<code>min_similarity=0.10</code>) hands the retriever the "top posting" for every
+    story. Sustainable at this size; the risk is presenting <em>low-similarity exemplars</em> as "sources we saw in data"
+    — a trust attack that has nothing to do with the gate.
+  </p>
+  <p class="imp"><b>Impact:</b> the episode claims include a "Our data shows —" moment potentially pulled from a low-similarity spec. AI hallucination has nothing to do with the gate; the reader's trust does.</p>
+  <p class="refs"><span class="fix-label">Fix</span><span>1. Log per-collected exemplar similarity into the evidence metrics; 2. Drop exemplar packs below threshold <code>rag.min_similarity</code> (not currently applied in the episode stage); 3. Roadmap sentence-transformers- modello behind the existing Embedder protocol when offline model download becomes acceptable</span></p>
+</div>
+
+<div class="finding" data-sev="low">
+  <div class="head">
+    <span class="sev low">Low</span>
+    <span class="fname">No bias monitoring, no model card path for outputs</span>
+    <span class="fid">AI-06</span>
+  </div>
+  <p class="desc">
+    The pipeline makes claims about people's hiring markets. Adzuna GB data is London-weighted; synthetic
+    firehose is seed-locked. The trends engine has no notion of <em>which</em> sources dominate the evidence, so
+    week-one numbers will reflect the same underlying bias in the update and the viewer won't notice.
+  </p>
+  <p class="imp"><b>Impact:</b> currently the demo is safe (data is synthetic); before any real production data the agenda picker surfaces geography/industry clusters in the evidence meta.</p>
+  <p class="refs"><span class="fix-label">Fix</span><span>Emit <code>source_distribution</code> per agenda story into the episode manifest, and show the composition chip in the report markdown</span></p>
+</div>
+
+<div class="finding" data-sev="low">
+  <div class="head">
+    <span class="sev low">Low</span>
+    <span class="fname">Episodes arc and manifest use absolute Windows paths</span>
+    <span class="fid">AI-07</span>
+  </div>
+  <p class="desc">
+    <code>manifest.json["video"]["path"]</code> records absolute paths — <code>C:\\Users\\asus\\...</code> inside the
+    episode bundle. Portability issue (bundle zip shared with others, docker volume mounts) and accidental
+    PII in shared artifacts.
+  </p>
+  <p class="imp"><b>Impact:</b> irrelevant inside the bundle; the moment bundles become shareable content, external Windows paths leak.</p>
+  <p class="refs"><span class="fix-label">Fix</span><span>Store bundle-relative paths; compute externally on read. <code>dashboard/app.py</code> use already doesn't need change</span></p>
+</div>
+
+<hr class="section-rule">
+
+<!-- ═══════════ 3. UI / UX ═══════════ -->
+<h2>3 · UI / UX Engineering <span class="en">dashboard · episode archive</span></h2>
+<p class="domain-intro">
+  The Streamlit dashboard is the human surface for the platform. Today it is honest and complete: 5 tabs, correct
+  empty-state guidance, compact, no dependencies, correct use of Streamlit's card API. The missed opportunity is
+  <b>the episode archive</b> — the headline output of the platform ("everyone should watch this thing") has no playable
+  artifact inside the viewer.
+</p>
+
+<div class="finding" data-sev="high">
+  <div class="head">
+    <span class="sev high">High</span>
+    <span class="fname">The primary output (the video) cannot be played from its own dashboard</span>
+    <span class="fid">UX-01</span>
+  </div>
+  <p class="desc">
+    The Episode archive renders narration text + provenance data + a report.md download button. But
+    <code>video.mp4</code> (~2 MB), <code>narration.wav</code>, and <code>captions.srt</code> — all sitting next to the
+    manifest — are not being served. <code>st.video()</code> and <code>st.audio()</code> do streamlit's local-file
+    serving out-of-the-box. A "download this week's episode" action also does not exist; the episode is
+    only discoverable as a folder in the file system.
+  </p>
+  <p class="imp"><b>Impact:</b> the largest reason to share the dashboard — someone can actually watch the episode — is missing from the dashboard. The product's mouthpiece stops at the file system exactly.</p>
+  <p class="refs"><span class="fix-label">Fix</span><span>1. Per-episode <code>st.video(ep_dir / "video.mp4")</code> inside the expander; 2. <code>st.download_button("Download episode.mp4", mp4_bytes)</code>; 3. Include <code>narration.wav</code> as a <code>st.audio</code> player with a captions toggle; 4. On the archiving the archive does not sell itself above anything, keep it flat and option-tagged.</span></p>
+</div>
+
+<div class="finding" data-sev="med">
+  <div class="head">
+    <span class="sev med">Medium</span>
+    <span class="fname">Episode archive has no unique turn URL — sharing points to the list</span>
+    <span class="fid">UX-02</span>
+  </div>
+  <p class="desc">
+    The episode archive token keys the expander by manifest path — acceptable. But the site is a single tab
+    page; a link to <em>this week's</em> episode cannot be sent to someone. Streamlit supports
+    <code>page=url</code> via <code>st_pages</code> or the <code>app_pages/</code> folder since v1.31.
+  </p>
+  <p class="imp"><b>Impact:</b> sharing an episode means "open the dashboard, click the tab, find the latest expander" — three hops the URL could do in one, and the story loses reach with each hop.</p>
+  <p class="refs"><span class="fix-label">Fix</span><span>Add <code>episode/[episode_id].py</code> page view in <code>app_pages/</code> links from the archive; the dashboard already knows every episode match</span></p>
+</div>
+
+<div class="finding" data-sev="med">
+  <div class="head">
+    <span class="sev med">Medium</span>
+    <span class="fname">Accessibility based on Streamlit's defaults — no lever, no alt text, no WCAG-landmarks mention of a11y</span>
+    <span class="fid">UX-03</span>
+  </div>
+  <p class="desc">
+    No explicit <code>use_container_width</code> on data tables, no custom contrast enforcement between
+    <code>st.metric</code> deltas and colors, no focus-visible, no explicit element descriptions on charts,
+    no <code>[title=</code> on emoji-icon expander headers (Streamlit default). Semantic defaults mean during-screen reads will
+    present the tabs list as opaque interactive elements in an unknown order.
+  </p>
+  <p class="imp"><b>Impact:</b> Streamlit manages the hard parts (aria-live for reruns) but the chart content remains invisible to screen readers, and keyboard users lose ordering in dense tabs.</p>
+  <p class="refs"><span class="fix-label">Fix</span><span>1. Replace emoji-header expanders with text labels; 2. Inline <code>&lt;figcaption&gt;</code> summaries per chart from Streamlit custom element captions; 3. Verify focus order in the 5 tabs via keyboard sweep before external exposure</span></p>
+</div>
+
+<div class="finding" data-sev="med">
+  <div class="head">
+    <span class="sev med">Medium</span>
+    <span class="fname">Undefined behavioural traditions and layout idea</span>
+    <span class="fid">UX-04</span>
+  </div>
+  <p class="desc">
+    The 4-emoji tab bar doesn't say what each tab is, and the landing tab (Headline trends) is just four metrics and
+    a chart — no hierarchy of "what changed this week and why does it matter". The Provenance tab is the
+    platform's differentiator, buried last in routing order. The "end-to-end traceable" story should be legible
+    within ~6 seconds of the audience's attention, not in a tab called "Provenance".
+  </p>
+  <p class="imp"><b>Impact:</b> the landing screen is a feature list with minimal visual literary depth, weak argument and platform narrative, technically unfinished.</p>
+  <p class="refs"><span class="fix-label">Fix</span><span>1. Reorder: episode archive ▶ top trends ▶ Pipeline provenance as tab order with episode episode at the end; 2. Add a landing 4-block "This week" section that summarizes the n_stories and head-line; 3. Replace the emoji tabs with short words plus a small icon.</span></p>
+</div>
+
+<div class="finding" data-sev="low">
+  <div class="head">
+    <span class="sev low">Low</span>
+    <span class="fname">No loading states on Lakehouse reads; _gold_tables(TTL=60) races fresh data</span>
+    <span class="fid">UX-05</span>
+  </div>
+  <p class="desc">
+    <code>@st.cache_data(ttl=60)</code> hides pipeline writes under the cache — running
+    <code>run all</code> in parallel with the dashboard, the dashboard shows up to a minute old truth with no
+    staleness marker. Acceptable today since single user for the operator.
+  </p>
+  <p class="imp"><b>Impact:</b> surface confusion ("why hasn't the pipeline been run yet?") — a minor bug the moment someone runs the pipeline while the dashboard is showing it.</p>
+</div>
+
+<div class="finding" data-sev="low">
+  <div class="head">
+    <span class="sev low">Low</span>
+    <span class="fname">No design system available — Streamlit built-ins directly in HTML</span>
+    <span class="fid">UX-06</span>
+  </div>
+  <p class="desc">
+    No unified header, no consistent render of grounding-signature color per episode / tab, no
+    series spillover feedback anywhere beyond Streamlit re-render flashes. Modest needs today, but Streamlit's
+    built-in page-key setting point already ready to go.
+  </p>
+  <p class="imp"><b>Impact:</b> visually the tool is a dashboard prototype; the choice of a markdown-primary design (including embedd open-episode-video thumbs) levels the identity to production-brand.</p>
+</div>
+
+<hr class="section-rule">
+
+<!-- ═══════════ 4. RECOMMENDATIONS ═══════════ -->
+<h2>4 · Prioritized Recommendations <span class="en">the order things should happen</span></h2>
+
+<div class="tbl-wrap">
+<table>
+  <thead>
+    <tr><th style="width:52px">#</th><th style="width:260px">Action</th><th style="width:70px">Severity</th><th>Why now</th><th style="width:70px">Effort</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td class="num prio">1</td><td>Revoke and rotate the ANTHROPIC_AUTH_TOKEN stored in <code>.claude/settings.json</code></td><td><span class="sev crit">Critical</span></td><td>Live credential. Everything else in this report is engineering; this is security.</td><td class="num">5 min</td>
+    </tr>
+    <tr>
+      <td class="num prio">2</td><td>Change <code>stage_episode</code> retriever to respect <code>rag.top_k</code> + <code>rag.min_similarity</code> via a shared factory</td><td><span class="sev high">High</span></td><td>Two-stage config fork is a determinism landmine. One-function fix.</td><td class="num">30 min</td>
+    </tr>
+    <tr>
+      <td class="num prio">3</td><td>Cut unverified claims on require_provenance=false; pin with a regression test</td><td><span class="sev high">High</span></td><td>Lock the headline "traceable" promise so it survives a flag flip.</td><td class="num">1 h</td>
+    </tr>
+    <tr>
+      <td class="num prio">4</td><td>Incremental unit tests: transforms runner + pipeline retry stages + GoldLayer partial cases</td><td><span class="sev high">High</span></td><td>Currently CI is the only thing covering orchestration; a 2-min E2E catches it late.</td><td class="num">2 h</td>
+    </tr>
+    <tr>
+      <td class="num prio">5</td><td>Add episode playback: <code>st.video</code> in expander, MP4 download button, audio fallback</td><td><span class="sev high">High</span></td><td>Biggest-end capability change in the product surface. Missing the play button makes a demo video a checklist note.</td><td class="num">1 h</td>
+    </tr>
+    <tr>
+      <td class="num prio">6</td><td>Stripping bracket / small-chunk injection — evidence path, pre-processed</td><td><span class="sev med">Medium</span></td><td>Required before day-1 online mode rolling. Cheap to ship now.</td><td class="num">30 min</td>
+    </tr>
+    <tr>
+      <td class="num prio">7</td><td>Structured automata: <code>data/trends/records.json</code>; report/episode stage reads from there</td><td><span class="sev med">Medium</span></td><td>Stage retry / re-run cost, consistency improvement.</td><td class="num">1 h</td>
+    </tr>
+    <tr>
+      <td class="num prio">8</td><td>Pick one infra lane: either implement MinIO/Kafka adapters or drop the compose prod claim in README</td><td><span class="sev med">Medium</span></td><td>Says "same code, swapped infra" — currently neither true. Pick now.</td><td class="num">4 h+</td>
+    </tr>
+    <tr>
+      <td class="num prio">9</td><td>Episode archive single page + episode relative paths in manifest</td><td><span class="sev med">Medium</span></td><td>Enables "share this week" from the platform itself.</td><td class="num">1.5 h</td>
+    </tr>
+    <tr>
+      <td class="num prio">10</td><td>Weekly grounding watch-alert: coverage metric would surface in dashboard + manifest</td><td><span class="sev med">Medium</span></td><td>Auto-detects hosted-mode drift. Currently relying on human eye.</td><td class="num">1 h</td>
+    </tr>
+    <tr>
+      <td class="num prio">11</td><td>Tab order / landing rework; a11y sweep before external exposure</td><td><span class="sev low">Low</span></td><td>Pre-demo polish pass.</td><td class="num">2 h</td>
+    </tr>
+    <tr>
+      <td class="num prio">12</td><td>Flatten Windows path in episode; <code>provisionding</code> bundle set</td><td><span class="sev low">Low</span></td><td>Prep for sharing episodes out of the team.</td><td class="num">30 min</td>
+    </tr>
+  </tbody>
+</table>
+</div>
+
+<h3>Quick wins — do these inside the current sprint</h3>
+<ul class="tight">
+  <li><b>SE-01</b> Rotate the token today; purge the OneDrive recycle+vault of the old file. (5 minutes)</li>
+  <li><b>AI-03</b> One-line fix: replace the hardcoded <code>top_k=6</code> in <code>pipeline.py:stage_episode</code> with the shared config. (30 minutes)</li>
+  <li><b>AI-04</b> Add <code>reporting.py</code>: <code>usage = {prompt_tokens, completion_tokens}</code> — shown per episode; provenance of the vector store plus metrics as well. (1 hour)</li>
+  <li><b>UX-01</b> Video playback inside the expander: the archive tab becomes genuinely viewable. (1 hour)</li>
+  <li><b>SE-06</b> Persist trends records JSON + load for two stages. (1 hour)</li>
+</ul>
+
+<h3>Forward — after demo stability</h3>
+<ul class="tight">
+  <li>Real semantic search (sentence-transformers) for exemplar evidence — retention / latency confirm the UI stays the same; ahead of avail on the web.</li>
+  <li>FastAPI gateway so Airflow / CI / the dashboard are actions - stateless consumers of platform in general (with auth + rate limiting); skip serverless while data replenishment is elegant.</li>
+  <li>Grounding watch-alert metric / alert; add <code>source_distribution</code> per agenda story as bias monitor successive episode bundling.</li>
+  <li>Embedding signature / accuracy line: models trained / stitched into a lineage metadata so that a bonus traded for offline granularity doesn't degrade demo options.</li>
+  <li>License / supply chain check on new data sources and cut out the current README's infra fuzzy claim that now overtly pretends "wrap in compose".</li>
+</ul>
+
+<footer>
+  <span>NarrativeLake platform audit</span>
+  <span>audit commit 2c510eb · 2026-08-20 · verified by C. Claude</span>
+  <span>34 tests passing &nbsp;·&nbsp; 6/6 E2E stages OK &nbsp;·&nbsp; coverage 59.0% &nbsp;·&nbsp; ruff clean</span>
+</footer>
+
+</div>
+</body>
+</html>

@@ -45,12 +45,13 @@ class EpisodeResult:
     video_format: str = ""
 
     def to_dict(self) -> dict:
+        # Bundle-relative names keep the pipeline manifest portable.
         return {
             "episode_id": self.episode_id,
-            "out_dir": str(self.out_dir),
-            "video": str(self.video_path) if self.video_path else None,
-            "narration": str(self.narration_path) if self.narration_path else None,
-            "captions": str(self.captions_path) if self.captions_path else None,
+            "out_dir": self.episode_id,
+            "video": self.video_path.name if self.video_path else None,
+            "narration": self.narration_path.name if self.narration_path else None,
+            "captions": self.captions_path.name if self.captions_path else None,
             "n_scenes": self.n_scenes,
             "duration_s": round(self.duration_s, 1),
             "video_format": self.video_format,
@@ -166,12 +167,15 @@ class EpisodeProducer:
         (out_dir / "report.json").write_text(
             json.dumps(report.to_dict(), indent=2, default=str), encoding="utf-8")
 
+        # The manifest travels with the episode bundle, so artifact paths must
+        # remain valid after the bundle moves to another machine.
+        bundle_video_meta = {**video_meta, "path": result.video_path.name}
         manifest = {
             "episode_id": episode_id,
             "generated_at": now.isoformat(timespec="seconds"),
             "pipeline": "narrativelake",
             "script": script.to_dict(),
-            "video": video_meta,
+            "video": bundle_video_meta,
             "narration_provider": getattr(self.tts, "name", "local"),
             "duration_s": round(total_duration, 1),
             "provenance": {
@@ -179,6 +183,7 @@ class EpisodeProducer:
                 "period": report.period,
                 "grounding_coverage": report.grounding.coverage if report.grounding else 1.0,
                 "n_sections": len(report.sections),
+                "usage": getattr(report, "usage", {}),
             },
             "files": {
                 "video": result.video_path.name,

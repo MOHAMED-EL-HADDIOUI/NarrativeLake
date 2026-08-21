@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pandas as pd
@@ -27,7 +28,17 @@ def _config():
     return load_config(ROOT / "config.yaml")
 
 
-@st.cache_data(ttl=60)
+def _cache_seconds() -> int:
+    """Query-cache TTL (UX-05): with the default `dashboard.cache_ttl: 0`
+    every rerun reads the lake live — so the dashboard can never go stale
+    after a pipeline run; set it > 0 to serve hot queries from cache."""
+    try:
+        return max(0, int(_config().get("dashboard.cache_ttl", 0)))
+    except Exception:
+        return 0
+
+
+@st.cache_data(ttl=_cache_seconds, show_spinner=False)
 def _gold_tables() -> dict[str, pd.DataFrame]:
     cfg = _config()
     try:
@@ -79,6 +90,13 @@ with tab_trends:
             st.line_chart(demand.set_index("week")["ai_mention_pct"],
                           use_container_width=True)
 
+        # "This week" summary — deep-link to the latest grounded report
+        report_md = cfg.path("storage.root") / "report" / "report.md"
+        latest_report = _read_artifact(report_md)
+        if latest_report:
+            with st.expander("📄 This week's report", expanded=False):
+                st.code(latest_report, language="markdown")
+
 # ----------------------------------------------------------------------
 with tab_series:
     if "_error" not in gold:
@@ -114,15 +132,78 @@ with tab_episodes:
         if ep_root.exists() else []
     if not episodes:
         st.info("No episodes yet — run `python -m nlake run episode`.")
-    for manifest_path in episodes:
+    # Shareable deep-link (UX-02): `?episode=<id>` auto-opens that bundle;
+    # without it only the newest episode starts open, so the archive of
+    # videos no longer buries the evidence probes below a wall of players.
+    focused = st.query_params.get("episode")
+    first = True
+    for idx, manifest_path in enumerate(episodes):
         try:
             manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
         except Exception:
             continue
         ep_dir = manifest_path.parent
-        with st.expander(f"🎞️ {manifest.get('episode_id')} — "
+        ep_id = manifest.get("episode_id", "episode")
+        open_it = (ep_id == focused) if focused else first
+        first = False
+        with st.expander(f"🎞️ {ep_id} — "
                          f"{manifest.get('duration_s', 0):.0f}s, "
-                         f"{manifest.get('video', {}).get('format', '?')}"):
+                         f"{manifest.get('video', {}).get('format', '?')}",
+                         expanded=open_it):
+            if focused and ep_id == focused:
+                st.caption(f"🔗 Deep-linked to **{ep_id}**")
+
+            # Staleness indicator (UX-06): flag the newest episode when it
+            # is older than the weekly cadence — the "this week" framing
+            # should not silently survive a dormant pipeline.
+            gen = manifest.get("generated_at", "")
+            if idx == 0 and gen:
+                try:
+                    gen_dt = datetime.fromisoformat(gen)
+                except ValueError:
+                    gen_dt = None
+                if gen_dt is not None:
+                    days = (datetime.now(timezone.utc) - gen_dt).total_seconds() / 86400
+                    if days > 7.0:
+                        st.warning(f"⚠️ This episode is **{days:.0f} days old** — the "
+                                   f"pipeline hasn't produced a fresh one this week.")
+                    else:
+                        st.caption(f"Fresh — produced {days:.1f} days ago.")
+            # staleness indicator (UX-06): how old is this episode relative to now
+            gen = manifest.get("generated_at", "")
+            if gen:
+                try:
+                    gen_dt = datetime.fromisoformat(gen)
+                    days = (datetime.now(timezone.utc) - gen_dt).total_seconds() / 86400
+                except ValueError:
+                    days = None
+                if days is not None and days >= 7:
+                    st.warning(f"⚠️ Stale — last generated {days:.0f} days ago.")
+                elif days is not None:
+                    st.caption(f"Generated {days:.1f} days ago")
+
+            files = manifest.get("files", {})
+
+            # ---- media playback (UX-01/UX-02) ---------------------------
+            video_file = ep_dir / files.get("video", "")
+            narration_file = ep_dir / files.get("narration", "")
+            if video_file.name and video_file.exists():
+                st.video(str(video_file))
+            video_name = video_file.name
+            if video_name and video_file.exists():
+                mime = "video/mp4" if video_file.suffix == ".mp4" else "video/x-msvideo"
+                st.download_button(
+                    "Download video",
+                    data=video_file.read_bytes(),
+                    file_name=video_file.name,
+                    mime=mime,
+                    key=f"vid-{manifest.get('episode_id')}",
+                )
+            elif video_name:
+                st.warning(f"Video file missing: {video_name}")
+            if narration_file.name and narration_file.exists():
+                st.audio(str(narration_file))
+
             cols = st.columns([2, 1])
             with cols[0]:
                 script = manifest.get("script", {})
@@ -130,11 +211,26 @@ with tab_episodes:
                     st.markdown(f"**{scene['title']}**")
                     st.write(scene["narration"])
             with cols[1]:
-                st.caption(f"Generated {manifest.get('generated_at', '?')}")
                 prov = manifest.get("provenance", {})
                 st.caption(
                     f"Grounding coverage: **{prov.get('grounding_coverage', 0):.0%}**")
                 st.caption(f"Period: {prov.get('period', '?')}")
+                st.caption(f"Narration: {manifest.get('narration_provider', 'local')}")
+                usage = prov.get("usage", {})
+                if usage:
+                    st.caption(
+                        f"LLM tokens: {usage.get('input_tokens', 0):,} in / "
+                        f"{usage.get('output_tokens', 0):,} out "
+                        f"({usage.get('model', '?')})")
+                # captions + report downloads
+                captions = ep_dir / files.get("captions", "")
+                if captions.name and captions.exists():
+                    st.download_button(
+                        "Download captions (.srt)",
+                        data=captions.read_bytes(),
+                        file_name=captions.name,
+                        key=f"caps-{manifest.get('episode_id')}",
+                    )
                 report_md = ep_dir / "report.md"
                 if report_md.exists():
                     st.download_button(
@@ -143,6 +239,23 @@ with tab_episodes:
                         file_name=f"{manifest.get('episode_id')}-report.md",
                         key=f"dl-{manifest.get('episode_id')}",
                     )
+                report_json = ep_dir / "report.json"
+                if report_json.exists():
+                    st.download_button(
+                        "Download report.json",
+                        data=report_json.read_bytes(),
+                        file_name=f"{manifest.get('episode_id')}-report.json",
+                        key=f"dljson-{manifest.get('episode_id')}",
+                    )
+                # peek + persist the deep-link for this episode
+                st.caption("Share link")
+
+                def _share(ep_id=ep_id):
+                    st.query_params["episode"] = ep_id
+
+                st.button(f"🔗 {ep_id}", key=f"share-{ep_id}", on_click=_share,
+                          help="Pins ?episode=<id> into the address bar — "
+                               "share that URL to open this bundle directly.")
 
 # ----------------------------------------------------------------------
 with tab_provenance:
