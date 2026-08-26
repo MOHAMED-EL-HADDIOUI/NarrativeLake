@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="180" viewBox="0 0 640 180" role="img" aria-labelledby="title desc">
+  <title id="title">NarrativeLake logo</title>
+  <desc id="desc">Big data in, documentary out — lakehouse waves + documentary play mark</desc>
+  <rect width="640" height="180" rx="16" fill="#0E1116"/>
+  <!-- accent top rule -->
+  <rect x="24" y="18" width="592" height="2" rx="1" fill="#F2A93B" opacity="0.95"/>
+  <!-- mark background -->
+  <rect x="28" y="32" width="116" height="116" rx="22" fill="#161B22" stroke="#263039" stroke-width="1.2"/>
+  <!-- film waveform bars -->
+  <g opacity="0.95">
+    <rect x="48" y="56" width="8" height="36" rx="2.5" fill="#F2A93B"/>
+    <rect x="60" y="48" width="8" height="44" rx="2.5" fill="#4FA3E3"/>
+    <rect x="72" y="62" width="8" height="30" rx="2.5" fill="#3ECF8E"/>
+    <rect x="84" y="52" width="8" height="40" rx="2.5" fill="#E8EDF2" opacity="0.95"/>
+    <rect x="96" y="66" width="8" height="26" rx="2.5" fill="#F2A93B" opacity="0.9"/>
+    <rect x="108" y="58" width="8" height="34" rx="2.5" fill="#4FA3E3" opacity="0.9"/>
+    <rect x="120" y="50" width="8" height="42" rx="2.5" fill="#E8EDF2" opacity="0.85"/>
+  </g>
+  <!-- lake waves -->
+  <path d="M42 106 C 58 98, 72 114, 88 104 S 116 98, 132 108" fill="none" stroke="#4FA3E3" stroke-width="2.2" stroke-linecap="round" opacity="0.95"/>
+  <path d="M42 118 C 58 110, 72 126, 88 116 S 116 110, 132 120" fill="none" stroke="#F2A93B" stroke-width="2.2" stroke-linecap="round" opacity="0.95"/>
+  <!-- play triangle -->
+  <circle cx="86" cy="84" r="16" fill="#0E1116" stroke="#E8EDF2" stroke-width="1.4" opacity="0.96"/>
+  <path d="M80 74 L 96 84 L 80 94 Z" fill="#F2A93B"/>
+  <!-- logotype -->
+  <text x="166" y="76" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="42" font-weight="750" letter-spacing="-0.03em">
+    <tspan fill="#E8EDF2">Narrative</tspan><tspan fill="#F2A93B">Lake</tspan>
+  </text>
+  <text x="168" y="98" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="600" letter-spacing="0.14em" fill="#93A1AF">BIG DATA IN — DOCUMENTARY OUT</text>
+  <text x="168" y="118" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="11" font-weight="500" fill="#93A1AF" opacity="0.95">Every claim cites evidence [E#] · grounded GenAI · lakehouse → documentary</text>
+  <!-- bottom chips -->
+  <g font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="8.5" font-weight="650" letter-spacing="0.06em">
+    <rect x="168" y="132" width="86" height="18" rx="9" fill="#1C232C" stroke="#263039" stroke-width="1"/>
+    <text x="211" y="144" text-anchor="middle" fill="#4FA3E3">● GROUNDED</text>
+    <rect x="262" y="132" width="92" height="18" rx="9" fill="#1C232C" stroke="#263039" stroke-width="1"/>
+    <text x="308" y="144" text-anchor="middle" fill="#F2A93B">◆ OFFLINE-FIRST</text>
+    <rect x="362" y="132" width="78" height="18" rx="9" fill="#1C232C" stroke="#263039" stroke-width="1"/>
+    <text x="401" y="144" text-anchor="middle" fill="#3ECF8E">▸ CINEMATIC</text>
+  </g>
+</svg>

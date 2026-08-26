@@ -1,218 +1,299 @@
-# NarrativeLake
+<p align="center">
+  <img src="assets/logo.svg" width="640" alt="NarrativeLake — Big data in, documentary out" />
+</p>
 
-**Big data in, documentary out.** An end-to-end platform that continuously ingests
-job postings, labour statistics and news, mines them for real trends, and every
-week auto-produces a short narrated video reporting what is actually happening —
-with **every claim traceable back to the ingested data**, never the model making
-it up.
+<p align="center">
+  <a href="https://github.com/MOHAMED-EL-HADDIOUI/NarrativeLake"><img src="https://img.shields.io/badge/repo-NarrativeLake-0E1116?style=for-the-badge&logo=github&logoColor=white" alt="repo"/></a>
+  <img src="https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12-4FA3E3?style=for-the-badge&logo=python&logoColor=white" alt="python"/>
+  <img src="https://img.shields.io/badge/license-MIT-3ECF8E?style=for-the-badge" alt="MIT"/>
+  <img src="https://img.shields.io/badge/offline--first-true-F2A93B?style=for-the-badge" alt="offline-first"/>
+  <img src="https://img.shields.io/badge/grounded-47%2F47%20verified-161B22?style=for-the-badge" alt="grounded"/>
+</p>
 
-The running topic: *"Is AI actually replacing jobs — and where, right now?"*
-Swap the topic later and the system still works the same way: it's a platform,
-not a one-off video.
+<h3 align="center">Big data in, <em>documentary out.</em></h3>
+
+<p align="center">
+  An end-to-end platform that ingests job postings · labour stats · news,<br/>
+  mines them for <strong>real</strong> trends, and every week auto-produces a <strong>short narrated video</strong><br/>
+  with <strong>every claim traceable back to the data</strong> — never the model.
+</p>
+
+<p align="center">
+  <em>Running topic: “Is AI actually replacing jobs — and where, right now?”</em><br/>
+  Swap the topic — the system still works. It’s a platform, not a one-off video.
+</p>
+
+<p align="center">
+  <a href="#-quickstart-offline-zero-keys"><strong>Quickstart</strong></a> ·
+  <a href="#-how-it-works">How it works</a> ·
+  <a href="#-pipeline-stages">Pipeline</a> ·
+  <a href="#-anti-hallucination-grounding">Grounding</a> ·
+  <a href="#-production-stack">Production</a> ·
+  <a href="docs/ARCHITECTURE.md">Architecture</a>
+</p>
 
 ---
 
-## What it does
+### ✨ Why it’s different
 
+<table>
+<tr>
+<td width="33%">
+
+**🎬 Data → Documentary**
+Synthetic firehose → lakehouse → NLP → trends → grounded script → TTS → motion-graphics → `video.mp4` + `captions.srt`. One command.
+
+</td>
+<td width="33%">
+
+**🔍 Nothing invented**
+Every number carries an `[E#]` citation. Verifier checks citation exists *and* contains the number. Unverified = cut. Coverage = 1.0.
+
+</td>
+<td width="33%">
+
+**📦 Offline by default**
+No keys, no network, no cluster. Deterministic seed `42` → same 28-day firehose, same NMF, same embeddings → byte-identical reruns.
+
+</td>
+</tr>
+</table>
+
+---
+
+### 🧭 How it works
+
+```text
+  job postings / labour stats / news RSS / synthetic firehose
+          │                     (Kafka-optional)
+          ▼
+  ┌──────────────── LAKEHOUSE (Delta/Iceberg on disk) ────────────────┐
+  │  bronze  (immutable landings) → silver (cleaned, typed) →        │
+  │  gold    (analytics marts)  +  dbt-style versioned transforms    │
+  │  DuckDB warehouse + time-travel  table.read(version=n)            │
+  └──────────────────────────────┬────────────────────────────────────┘
+                                ▼
+  ┌─────────────────────────── AI LAYER ──────────────────────────────┐
+  │  gazetteer skills · NMF topics · HashingEmbedder 256-d ·          │
+  │  vector store (parquet, cosine) · trend detection                 │
+  │  growth % · Kendall τ-b · robust MAD z → agenda                   │
+  └──────────────────────────────┬────────────────────────────────────┘
+                                ▼
+  ┌──────────────────────── CREATIVE LAYER ───────────────────────────┐
+  │  EvidencePack [E#] → grounding gate → LLM report writer →         │
+  │  script (cold_open → scenes → sign_off) → TTS → PIL visuals →    │
+  │  ffmpeg H.264 (AVI fallback) → episode bundle + provenance        │
+  └──────────────────────────────────────────────────────────────────┘
 ```
-job postings / labour stats / news RSS / synthetic firehose
-        │                     (Kafka-optional streaming)
-        ▼
-┌─────────────── LAKEHOUSE (Delta/Iceberg-style) ───────────────┐
-│  bronze (immutable landings) → silver (cleaned, typed) →      │
-│  gold (analytics marts)   + dbt-style versioned transforms    │
-│  + DuckDB analytics warehouse + time-travel snapshots         │
-└──────────────────────────────┬────────────────────────────────┘
-                               ▼
-┌─────────────────────────── AI LAYER ──────────────────────────┐
-│  skills/entities extraction · NMF topic modelling ·           │
-│  embeddings + vector store (RAG) · time-series trend          │
-│  detection (growth, Kendall τ, robust z-scores) → agenda      │
-└──────────────────────────────┬────────────────────────────────┘
-                               ▼
-┌───────────────────────── CREATIVE LAYER ──────────────────────┐
-│  evidence retriever → grounding (every claim cites [E#]) →    │
-│  LLM report writer → documentary script → TTS narration →     │
-│  programmatic motion graphics → MP4 episode + captions        │
-└───────────────────────────────────────────────────────────────┘
-```
 
-Each week's run produces, under `data/`:
+**Each run (`python -m nlake run all`) leaves:**
 
-| Artifact | Where | What |
+| Artifact | Path | What you get |
 |---|---|---|
-| Trend report | `data/trends/` | `trends.csv/json`, scored agenda |
-| Written report | `data/report/` | `report.md/json` with machine-verified citations |
-| Episode bundle | `data/episodes/ep-YYYYMMDD-HHMMSS/` | `video.mp4`, `narration.wav`, `captions.srt`, `script.json`, `report.md`, `manifest.json` (full provenance) |
+| 📈 Trends | `data/trends/trends.{csv,json}` | Scored agenda + weekly series |
+| 📄 Report | `data/report/report.{md,json}` | Human + machine-readable report, 47/47 citations verified |
+| 🎞️ Episode | `data/episodes/ep-YYYYMMDD-HHMMSS/` | `video.mp4` · `narration.wav` · `captions.srt` · `script.json` · `manifest.json` |
 
-## Quickstart (offline, no keys, no network)
+---
 
-```bash
-pip install -e ".[dev]"        # Python 3.11+
-python -m nlake run all        # ingest → transform → model → trend → report → episode
-python -m nlake status         # last run summary + table stats
-streamlit run dashboard/app.py # analytics + episode archive (port 8501)
-```
-
-That's it: the default config (`ingestion.mode: offline`) generates a
-deterministic 28-day synthetic firehose — job postings with a planted AI-diffusion
-signal, labour series and news articles — so the whole platform runs with zero
-external dependencies. A full run takes ~4 minutes and ends with a narrated
-7-scene MP4.
+### 🚀 Quickstart — offline, zero keys
 
 ```bash
-pytest -q                      # 34 tests: lakehouse, trends, RAG, creative, ingest, adversarial
+pip install -e ".[dev]"          # Python 3.10+ (CI: 3.11 / 3.12)
+python -m nlake run all          # ingest → transform → model → trend → report → episode (~4 min)
+python -m nlake status           # last run + lakehouse row counts
+streamlit run dashboard/app.py   # dashboard at http://localhost:8501
+pytest -q                        # 34 tests — lakehouse · trends · RAG · creative · adversarial
 ```
 
-### Going online
+> [!TIP]
+> That’s it. Offline mode (`ingestion.mode: offline`) generates a **deterministic 28-day synthetic firehose** — postings with a planted AI-diffusion signal, labour series, news — so the full platform runs with zero external dependencies and ends with a narrated 7-scene MP4.
 
-Set `ingestion.mode: online` in `config.yaml` and provide keys via `.env`
-(see `.env.example`):
+<details>
+<summary><strong>🌐 Going online (optional)</strong></summary>
 
-- `ADZUNA_APP_ID` / `ADZUNA_APP_KEY` — live job postings (Adzuna GB)
-- `ONSG_SERIES` — ONS labour-market time series (defaults to LF24)
-- BBC/Guardian business RSS feeds — real news
+Set `ingestion.mode: online` in `config.yaml` + add keys to `.env` (see `.env.example`):
 
-Each real source falls back to the synthetic generator per-source on failure,
-so a missing key never breaks the pipeline.
+- `ADZUNA_APP_ID` / `ADZUNA_APP_KEY` — Adzuna GB jobs
+- `ONSG_SERIES` (default `LF24`) — ONS labour time series
+- BBC / Guardian business RSS — real news
 
-### Real LLM / TTS (optional)
+Per-source synthetic fallback → missing key never breaks the pipeline.
 
-Defaults are fully local (`llm.provider: local`, `tts.provider: local`). The
-provider adapters plug in Anthropic/OpenAI for the script writer and ElevenLabs
-for narration — set `llm.provider: anthropic` + `ANTHROPIC_API_KEY`, or
-`tts.provider: elevenlabs` + `ELEVENLABS_API_KEY`. The local fallbacks mean the
-pipeline is never blocked on an API.
+</details>
 
-## Pipeline stages
+<details>
+<summary><strong>🧠 Real LLM / TTS (optional)</strong></summary>
 
-Run any subset: `python -m nlake run ingest model`, or all: `run all`.
+Defaults are `llm.provider: local` / `tts.provider: local`. Plug in hosted adapters:
+
+```bash
+# config.yaml
+llm.provider: anthropic   # + ANTHROPIC_API_KEY
+tts.provider: elevenlabs  # + ELEVENLABS_API_KEY
+```
+
+Local fallbacks always win if keys are absent — pipeline never blocks.
+
+</details>
+
+---
+
+### 🔧 Pipeline stages
+
+Run any slice: `python -m nlake run ingest model` or `run all`.
 
 | Stage | Module | What it does |
 |---|---|---|
-| `ingest` | `nlake/ingest/` | Pull from every enabled source, land raw rows in **bronze** (immutable, stamped `source`/`batch_id`/`landed_at`), optionally publish to Kafka |
-| `transform` | `nlake/lakehouse/transforms.py` | Execute the versioned SQL in `dbt/manifest.yaml` against DuckDB → silver/gold tables (2-pass: models waiting on NLP outputs are deferred) |
-| `model` | `nlake/nlp/` | Skills + entity extraction, NMF topic modelling, build embeddings into the vector store; then finish deferred gold models |
-| `trend` | `nlake/analytics/` | Score every weekly series (growth %, Kendall τ-b, robust MAD z-scores) → newsworthiness-ranked agenda, writes `data/trends/` |
-| `report` | `nlake/rag/` | Retrieve evidence packs per agenda story → grounding gate (`require_provenance: true` cuts any claim without a citation) → written report |
-| `episode` | `nlake/creative/` | Script → TTS narration → motion-graphics frames → MP4 encode + SRT captions + provenance manifest |
+| `ingest` | `nlake/ingest/` | Pull all sources → land immutable bronze rows (`source`/`batch_id`/`landed_at`), optionally emit to Kafka |
+| `transform` | `nlake/lakehouse/transforms.py` | Run versioned SQL in `dbt/manifest.yaml` on DuckDB → silver/gold (2-pass: NLP-dependent models deferred) |
+| `model` | `nlake/nlp/` | Gazetteer `posting_skills` · seeded NMF `posting_topics` · `HashingEmbedder` → `data/vectors/{postings,news}`, then finish deferred gold |
+| `trend` | `nlake/analytics/` | Score every weekly series (growth %, Kendall τ-b, MAD z) → ranked `Story` agenda → `data/trends/` |
+| `report` | `nlake/rag/` | `EvidenceRetriever` per story → grounding gate (`require_provenance: true` cuts unproven) → `data/report/` |
+| `episode` | `nlake/creative/` | Script → TTS + word timings → `captions.srt` → PIL charts → ffmpeg MP4 → `data/episodes/ep-*/` |
 
-State of every run is recorded in `data/manifest.json` — the dashboard and
-`nlake status` read it.
+Run state lives in `data/manifest.json` (last 20 runs) — read by `nlake status` and the dashboard.
 
-## Lakehouse design (in a glance)
+---
 
-`nlake/lakehouse/storage.py` implements Delta/Iceberg semantics without a
-cluster: each table is a directory of immutable parquet part files plus an
-append-only JSONL transaction log (`_log.json`), a `_current.json` pointer and
-an Arrow-serialized schema pinned at creation. That buys **append-only history,
-atomic commits, schema enforcement and time travel** (`table.read(version=n)`)
-— the semantics the spec asks for, running on plain local disk. Bronze is one
-lakehouse root; silver/gold are another; both are registered as DuckDB views so
-dbt-style SQL runs across zones. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+### 🛡️ Anti-hallucination — the grounding story
 
-## Anti-hallucination: the grounding story
+> This is the core invariant. The writer **cannot say anything the data doesn’t support**.
 
-This is the heart of the project. The report writer **cannot say anything the
-data doesn't support**:
+1. **Retrieve** — per-story `EvidencePack`: gold aggregates + latest weekly rows + top-k vector hits. Each chunk gets a stable `[E#]` with provenance.
+2. **Write** — local template or hosted LLM drafts prose, *every* quantitative claim ends with `[E#]`.
+3. **Verify** — `verify_claims` checks: does the cited `[E#]` exist? Does it actually contain the number quoted? If not → **cut, not kept**.
+4. **Stamp** — coverage `verified ÷ total` written to `report.json`, `episode/manifest.json`, and the dashboard.
 
-1. The evidence retriever assembles an `EvidencePack` per agenda story —
-   aggregate metrics from gold marts, weekly series rows, and the top-k
-   semantically similar postings/news from the vector store. Each chunk gets an
-   `[E#]` handle with full provenance (table, keys, values).
-2. The writer (local template or a real LLM) drafts prose that cites `[E#]`
-   for every quantitative claim.
-3. The grounding verifier re-checks each citation against the evidence pack:
-   does the cited chunk exist, does it actually contain the number the claim
-   quotes? Claims that fail are **cut, not kept**, when
-   `rag.require_provenance` is true.
-4. Grounding coverage (verified ÷ total claims) is stamped into the report,
-   the episode manifest and the dashboard. The reference run ships at
-   **47/47 claims verified, coverage 1.0**.
+Reference run: **47/47 verified · coverage 1.0**. Promotion of `rag.require_provenance` is never allowed to weaken — CI and artefact checks enforce it.
 
-## Repository layout
+---
 
-```
-nlake/
-  ingest/        sources (Adzuna, ONS, RSS, synthetic), bronze landing, Kafka emitter
-  lakehouse/     storage (tables, snapshots, time travel), bronze layer, gold reader,
-                 dbt-style transform runner
-  nlp/           skill gazetteer, entity extraction, NMF topics, hashing embeddings,
-                 vector store
-  analytics/     trend detection, newsworthiness scoring, agenda selection
-  rag/           evidence retriever, grounding/verification, LLM adapters, report writer
-  creative/      script writer, local TTS synth, visuals, video encoder, captions,
-                 episode producer
-  pipeline.py    stage orchestration + run state (data/manifest.json)
-  cli.py         python -m nlake run|status
-dbt/manifest.yaml       versioned silver/gold SQL models
-dashboard/app.py        Streamlit: trends, series explorer, skills/topics,
-                        episode archive, pipeline provenance
-airflow/dags/           weekly DAG mirroring the stage names
-observability/          Prometheus scrape config + provisioned Grafana dashboard
-docker-compose.yml      full prod stack (below)
-tests/                  34 tests across all layers (incl. adversarial reliability
-                        + grounding regression)
-```
+### 🗄️ Lakehouse in a glance
 
-## Production stack (Docker Compose)
+`nlake/lakehouse/storage.py::LakeTable` — Delta/Iceberg semantics on plain disk:
+
+- **Layout** per table: `data/<table>/data/part-*.parquet` + `_log.json` (JSONL) + `_current.json` (pointer) + `_schema.arrow` (pinned at first write)
+- **Semantics**: append-only history, atomic commits, schema enforcement, `read(version=n)` time travel
+- **Zones**: `data/bronze` (append-only) and `data/silver` (silver+gold share this root; `config.yaml: storage.gold` is historical)
+- **Engine**: DuckDB views over parquet; dbt-style `{{ source() }}` / `{{ ref() }}` in `dbt/manifest.yaml`, topo-sorted, idempotent `overwrite` rebuilds
+- **Gotcha**: `skill_demand_weekly` / `topic_heat_weekly` require NLP outputs → built on the 2nd transform pass after `model`
+
+See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the full design.
+
+---
+
+### 🏗️ Production stack
 
 ```bash
 docker compose up -d
+# or one-shot: docker compose run pipeline python -m nlake run all
 ```
 
-Brings up the full production shape: **MinIO** (lakehouse object store),
-**Redpanda** (Kafka-compatible streaming), **Qdrant** (vector DB),
-**ClickHouse** (warehouse), the **pipeline worker**, **Airflow** (weekly
-scheduling, mounts `airflow/dags/`), the **Streamlit dashboard** on :8501,
-and **Prometheus + Grafana** with a pre-provisioned stack-health dashboard.
-All services share a `lake-data` volume and read the same `config.yaml`.
-
-The local quickstart and the containerised stack run the *same* code — the
-compose file only swaps infrastructure adapters, not logic.
-
-## CI
-
-`.github/workflows/ci.yml`: on every push/PR — matrix Python 3.11/3.12,
-`pip install -e ".[dev]"`, ruff lint, `pytest -q`, then a **full end-to-end
-run** (`python -m nlake run all`) with artifact verification that an episode
-bundle and `data/report/report.md` actually got produced; artifacts are
-uploaded. Docker image build on push to main.
-
-## Spec phase mapping
-
-From the build-in-phases plan (`md.md`):
-
-| Phase | Spec ask | Delivered |
+| Service | Image | What it replaces locally |
 |---|---|---|
-| 1 — MVP | one source, local transforms, written RAG report, Streamlit dashboard | ✅ synthetic + 3 real sources, dbt-style transforms, grounded report, dashboard |
-| 2 — streaming | Kafka, lakehouse, trend detection, Airflow | ✅ optional Kafka emitter, Delta-style lakehouse on disk/MinIO, trend engine, weekly DAG |
-| 3 — creative | script generation, AI voice, AI visuals → first episode | ✅ script writer, local/ElevenLabs TTS, programmatic motion graphics, MP4 + captions |
-| 4 — polish | containers, CI/CD, monitoring, deploy | ✅ Dockerfile + compose stack, GitHub Actions, Grafana/Prometheus |
+| **MinIO** | lakehouse object store | local `data/` |
+| **Redpanda** | Kafka | optional `kafka-python` |
+| **Qdrant** | vector DB | parquet vector store |
+| **ClickHouse** | warehouse | DuckDB |
+| **Pipeline** | `pipeline` worker | `python -m nlake run all` |
+| **Airflow** | weekly DAG (`airflow/dags/narrative_lake_dag.py`) | local runner |
+| **Dashboard** | Streamlit `:8501` + **Gateway** `:8500` | `streamlit run dashboard/app.py` |
+| **Prometheus + Grafana** | pre-provisioned stack-health | `observability/` |
 
-Stack substitutions (chosen for a cluster-free, fully runnable repo, with the
-production path wired in compose): pandas/Arrow in place of Spark · DuckDB in
-place of ClickHouse · custom hashing embedder + parquet vector store in place
-of a hosted DB · local template/NMF in place of hosted LLM/BERTopic — each
-behind the same adapter interface the spec names.
+All services share the `lake-data` volume and read the same `config.yaml`. Compose only swaps adapters — logic stays identical. Every published port is `127.0.0.1`-bound; secrets come from `.env` (see `.env.example`), never hard-coded.
 
-## Configuration
+---
 
-Everything lives in [`config.yaml`](config.yaml) — storage paths, ingestion
-mode + sources, Kafka toggle, NLP dims/topics, trend thresholds, RAG top-k /
-provenance gate, LLM/TTS providers, video geometry. `${ENV_VAR:default}`
-expansion from the environment or `.env`.
+### ⚙️ Configuration
 
-## What it proves
+Everything in [`config.yaml`](config.yaml) — `storage.*`, `ingestion.*`, `nlp.*`, `trends.*`, `rag.*`, `llm.*`, `tts.*`, `video.*`. Values support `${ENV_VAR:default}` expansion from `.env` / environment via `nlake/config.py::load_config()`.
 
-- Streaming and batch data pipelines (Kafka-optional ingestion, batch DAG)
-- Lakehouse architecture and data modelling (Delta/Iceberg semantics, dbt-style versioned transforms)
-- RAG and LLM orchestration grounded in real data — verified citations, not vibes
-- NLP (skill/entity extraction, topic modelling) and time-series trend detection
-- Multimodal generative AI: text → speech → video
-- MLOps: containers, CI/CD, monitoring, orchestration
-- End-to-end product thinking — from raw data to something people actually watch
+```yaml
+ingestion.mode: offline   # online → per-source fallback, never breaks
+llm.provider: local       # local | anthropic | openai
+tts.provider: local       # local | elevenlabs
+rag.require_provenance: true  # ← do not weaken
+```
 
-## License
+---
 
-MIT.
+### 🧪 Testing & CI
+
+```bash
+pytest -q                                    # all 34 offline, temp lakehouses
+pytest tests/test_rag.py -k test_verify_claims -v
+ruff check nlake dashboard tests             # lint (non-blocking in CI)
+```
+
+- Fixtures in `tests/conftest.py`: `lake` (temp `Lakehouse`), `gold_weeks` (8 weeks, one rising + one falling skill) — never touch repo `data/`.
+- Determinism is a hard requirement: synthetic seed `42` + seeded NMF + deterministic `HashingEmbedder` must keep reruns byte-identical.
+
+**CI** (`.github/workflows/ci.yml`, matrix 3.11/3.12): `ruff` → `detect-secrets` (blocking) → `semgrep` → `pytest` → `pip-audit --strict` → `python -m nlake run all` → verify `report.{md,json}` + `episodes/ep-*/manifest.json` + playable `video.mp4` → upload artifacts + CycloneDX SBOM from `requirements.lock`.
+
+---
+
+### 📚 Repository layout
+
+```
+nlake/ingest/         sources (Adzuna/ONS/RSS/synthetic), bronze, Kafka emitter
+nlake/lakehouse/      storage.py (LakeTable), bronze.py, gold.py, transforms.py
+nlake/nlp/            skills · entities · topics (NMF) · embeddings · vector store
+nlake/analytics/      trends.py · agenda.py (select_agenda)
+nlake/rag/            retriever.py · report.py (verify_claims) · llm.py adapters
+nlake/creative/       script · TTS · visuals · video · episode.py
+nlake/pipeline.py     stage orchestration + manifest
+nlake/cli.py          python -m nlake run|status  (also `nlake` binary)
+nlake/gateway.py      auth gateway :8500 → dashboard :8501
+dbt/manifest.yaml     versioned SQL models ({{ source }}/{{ ref }}, topo-sorted)
+dashboard/app.py      Streamlit control-room archive (read-only)
+airflow/dags/         weekly DAG — task_ids mirror STAGES exactly
+observability/        Prometheus + Grafana provisioning
+docker-compose.yml    full prod shape (all 127.0.0.1-bound, lake-data volume)
+tests/                34 tests + adversarial & security suites
+```
+
+Conventions: keep stage code inside its package; `dbt/manifest.yaml` owns SQL; prefer Pydantic models / adapter interfaces over dicts; Airflow task names must stay in sync with `STAGES`.
+
+---
+
+### 🗺️ Spec phases — delivered
+
+| Phase | Spec ask | Status |
+|---|---|---|
+| 1 — MVP | one source, local transforms, RAG report, dashboard | ✅ 3 real + synthetic, dbt transforms, grounded report, dashboard |
+| 2 — streaming | Kafka, lakehouse, trend detection, Airflow | ✅ optional Kafka, Delta-style lakehouse, trend engine, weekly DAG |
+| 3 — creative | script, AI voice, AI visuals → first episode | ✅ templated/LLM script, local/ElevenLabs TTS, PIL motion-graphics, MP4 + captions |
+| 4 — polish | containers, CI/CD, monitoring, deploy | ✅ Dockerfile + compose, Actions, Grafana/Prometheus |
+
+Local substitutions behind the same interfaces: pandas/Arrow ↔ Spark · DuckDB ↔ ClickHouse · hashing embedder + parquet ↔ hosted DB · local NMF/template ↔ hosted LLM/BERTopic.
+
+---
+
+### 👤 Author
+
+<p align="left">
+  <strong>Mohamed El Haddioui</strong> — Data / AI Engineer · building grounded GenAI systems
+</p>
+
+<p>
+  <a href="https://github.com/MOHAMED-EL-HADDIOUI/NarrativeLake.git"><img src="https://img.shields.io/badge/GitHub-NarrativeLake-0E1116?style=for-the-badge&logo=github&logoColor=white" alt="GitHub"/></a>
+  <a href="https://www.linkedin.com/in/mohamed-el-haddioui-ba8ba8170/"><img src="https://img.shields.io/badge/LinkedIn-Mohamed_El_Haddioui-0A66C2?style=for-the-badge&logo=linkedin&logoColor=white" alt="LinkedIn"/></a>
+  <a href="mailto:mohamedelhaddioui99@gmail.com"><img src="https://img.shields.io/badge/Email-mohamedelhaddioui99@gmail.com-EA4335?style=for-the-badge&logo=gmail&logoColor=white" alt="Email"/></a>
+  <a href="https://mohamedelhaddioui.netlify.app/"><img src="https://img.shields.io/badge/Portfolio-mohamedelhaddioui.netlify.app-00C7B7?style=for-the-badge&logo=netlify&logoColor=white" alt="Portfolio"/></a>
+</p>
+
+- **GitHub:** https://github.com/MOHAMED-EL-HADDIOUI/NarrativeLake.git
+- **LinkedIn:** https://www.linkedin.com/in/mohamed-el-haddioui-ba8ba8170/
+- **Email:** mohamedelhaddioui99@gmail.com
+- **Portfolio:** https://mohamedelhaddioui.netlify.app/
+
+> Open to collaborations on data platforms, lakehouses, and grounded GenAI. If NarrativeLake is useful, a ⭐ on GitHub helps others find it.
+
+---
+
+### 📄 License
+
+MIT — see [LICENSE](LICENSE) (or `pyproject.toml`). `data/` is regenerable and `.gitignore`d — `make clean` wipes it intentionally.
+
+<p align="center"><sub>Built with grounded evidence, not vibes. Every number cites [E#].</sub></p>
