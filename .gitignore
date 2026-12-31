@@ -18,6 +18,9 @@ data/
 # Secrets — NEVER commit real credentials.
 # .env.example is tracked; .claude/settings.json holds a live API auth token.
 .env
+.env.*
+!.env.example
+!.env.*.example
 .claude/
 
 # OS / editor
